@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
-    "deploy": "vinext deploy"
+    "deploy": "vinext deploy",
+    "data:gpus": "node scripts/update-gpu-database.mjs"
   },
   "dependencies": {
     "next": "^15.5.0",
