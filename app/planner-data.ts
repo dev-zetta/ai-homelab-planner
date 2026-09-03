@@ -374,6 +374,7 @@ export const softwareOptions = [
     performanceMultiplier: 1,
     powerMultiplier: 1,
     vendors: ["NVIDIA", "AMD", "Intel"] as Vendor[],
+    vendorCompatibility: { NVIDIA: "official", AMD: "official", Intel: "community" } as const,
   },
   {
     id: "ollama" as const,
@@ -383,6 +384,7 @@ export const softwareOptions = [
     performanceMultiplier: 0.92,
     powerMultiplier: 0.96,
     vendors: ["NVIDIA", "AMD", "Intel"] as Vendor[],
+    vendorCompatibility: { NVIDIA: "official", AMD: "official", Intel: "experimental" } as const,
   },
   {
     id: "vllm" as const,
@@ -392,6 +394,7 @@ export const softwareOptions = [
     performanceMultiplier: 1.18,
     powerMultiplier: 1.2,
     vendors: ["NVIDIA", "AMD", "Intel"] as Vendor[],
+    vendorCompatibility: { NVIDIA: "official", AMD: "community", Intel: "community" } as const,
   },
   {
     id: "sglang" as const,
@@ -401,6 +404,7 @@ export const softwareOptions = [
     performanceMultiplier: 1.22,
     powerMultiplier: 1.18,
     vendors: ["NVIDIA", "AMD"] as Vendor[],
+    vendorCompatibility: { NVIDIA: "official", AMD: "experimental", Intel: "unsupported" } as const,
   },
   {
     id: "transformers" as const,
@@ -410,6 +414,7 @@ export const softwareOptions = [
     performanceMultiplier: 0.82,
     powerMultiplier: 0.94,
     vendors: ["NVIDIA", "AMD", "Intel"] as Vendor[],
+    vendorCompatibility: { NVIDIA: "official", AMD: "community", Intel: "community" } as const,
   },
 ];
 

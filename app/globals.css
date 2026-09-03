@@ -249,3 +249,184 @@ footer { border-top: 1px solid var(--line); max-width: 1400px; margin: 0 auto; p
   .planDrawer { padding: 22px 18px; }
   footer { margin: 0 18px; flex-direction: column; gap: 8px; }
 }
+
+/* Shared toolkit shell and route modules */
+.appShell { min-height: 100vh; background: radial-gradient(circle at 76% 8%, rgba(200,247,94,.07), transparent 28rem), var(--bg); }
+.appContent { min-height: calc(100vh - 64px); }
+.appHeader { min-height: 64px; padding: 0 24px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 22px; position: sticky; top: 0; z-index: 45; border-bottom: 1px solid var(--line); background: rgba(9,11,11,.92); backdrop-filter: blur(18px); }
+.appBrand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; white-space: nowrap; font-size: 14px; }
+.appBrand b { color: var(--lime); }
+.appNav { display: flex; min-width: 0; justify-content: center; gap: 2px; }
+.appNav a { padding: 9px 8px; color: #8c9690; border: 1px solid transparent; text-decoration: none; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.appNav a:hover { color: var(--ink); }
+.appNav a[aria-current="page"] { color: var(--lime); border-color: #43502e; background: rgba(200,247,94,.06); }
+.appHeaderActions { display: flex; align-items: center; gap: 7px; }
+.compactButton { min-height: 34px; padding: 0 11px; font-size: 10px; }
+.headerMenu { position: relative; }
+.headerPopover { width: 220px; position: absolute; top: calc(100% + 9px); right: 0; z-index: 60; padding: 6px; border: 1px solid #3b4540; background: #101413; box-shadow: 0 18px 50px rgba(0,0,0,.48); }
+.headerPopover button { width: 100%; padding: 11px 10px; background: transparent; color: var(--ink); text-align: left; font-size: 10px; }
+.headerPopover button:hover { background: #1b211e; color: var(--lime); }
+.mobileNavButton { display: none; width: 36px; height: 36px; background: transparent; border: 1px solid var(--line); color: var(--lime); }
+.shellOverlay { z-index: 80; }
+.wrapActions { flex-wrap: wrap; }
+.linkButton { display: inline-flex; min-height: 38px; padding: 0 16px; align-items: center; justify-content: center; text-decoration: none; font-weight: 750; font-size: 13px; }
+.planItemActions .linkButton { min-height: 32px; padding: 0 12px; font-size: 10px; }
+.plannerRoute > main > .topbar { display: none; }
+.plannerRoute .controlPanel { top: 80px; }
+
+.toolkitPage { max-width: 1480px; min-height: calc(100vh - 64px); margin: 0 auto; padding: 48px 40px 72px; }
+.toolkitHero, .subappHero { min-height: 250px; display: flex; flex-direction: column; justify-content: center; position: relative; border-bottom: 1px solid var(--line); }
+.toolkitHero { min-height: 330px; padding-right: 310px; }
+.toolkitHero h1, .subappHero h1 { max-width: 960px; margin: 18px 0 14px; font-size: clamp(42px, 6vw, 76px); line-height: .96; letter-spacing: -.06em; }
+.subappHero h1 { font-size: clamp(38px, 5vw, 64px); }
+.toolkitHero p, .subappHero p { max-width: 720px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.heroActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.readinessCard { width: 270px; position: absolute; right: 0; top: 50%; transform: translateY(-50%); padding: 24px; border: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.readinessCard > span, .readinessCard small { color: var(--muted); font: 700 9px/1.3 ui-monospace, monospace; text-transform: uppercase; }
+.readinessCard strong { font-size: 21px; }
+.goodBorder { border-color: #526834; }.warnBorder { border-color: #675735; }
+.dashboardMetrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 1px; margin: 24px 0; padding: 1px; background: var(--line); }
+.dashboardMetrics article { min-width: 0; padding: 19px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+.dashboardMetrics span, .dashboardMetrics small { color: var(--muted); font-size: 9px; }
+.dashboardMetrics span { font: 700 8px/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .07em; }
+.dashboardMetrics b { overflow: hidden; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.dashboardGrid { display: grid; grid-template-columns: 1.5fr .75fr; gap: 20px; margin: 20px 0; }
+.bottomGrid { grid-template-columns: .8fr 1.2fr; }
+.toolkitCard { border: 1px solid var(--line); background: rgba(17,20,20,.95); }
+.sectionHeading { min-height: 58px; padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); }
+.sectionHeading > div { display: flex; align-items: baseline; gap: 10px; }
+.sectionHeading > div > span { color: var(--lime); font: 800 9px/1 ui-monospace, monospace; }
+.sectionHeading a, .textLink { color: var(--lime); text-decoration: none; font-size: 10px; }
+.recentPlanList > article { padding: 15px 18px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); }
+.recentPlanList > article:last-child { border-bottom: 0; }
+.recentPlanList article > div:first-child { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.recentPlanList small, .recentPlanList time { color: var(--muted); font-size: 9px; }
+.rowActions, .cardActions, .compareActions { display: flex; flex-wrap: wrap; gap: 7px; }
+.rowActions .secondary, .rowActions .linkButton { min-height: 30px; padding: 0 9px; font-size: 9px; }
+.emptyState { padding: 38px 20px; color: var(--muted); line-height: 1.55; text-align: center; }
+.warningsCard > ul, .systemWarnings ul, .recipeWarnings ul, .recipeUnavailable ul, .prerequisites ul { margin: 0; padding: 18px 34px 18px 40px; color: #c9cfcb; font-size: 11px; line-height: 1.6; }
+.warningsCard > p, .warningsCard > .textLink { margin: 18px; display: block; }
+.toolkitSection { margin: 34px 0; }
+.quickLinkGrid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-top: 14px; }
+.quickLinkGrid a { min-height: 125px; padding: 18px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; display: flex; flex-direction: column; gap: 8px; }
+.quickLinkGrid a:hover { border-color: #596744; transform: translateY(-2px); }
+.quickLinkGrid a > span { margin-left: auto; color: var(--lime); }
+.quickLinkGrid small { margin-top: auto; color: var(--muted); font-size: 10px; line-height: 1.4; }
+.freshnessList { padding: 8px 18px 18px; }
+.freshnessList > div { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.freshnessList i { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.freshnessList i.live { background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+.freshnessList span { display: flex; flex-direction: column; gap: 4px; }.freshnessList small { color: var(--muted); font-size: 9px; }
+.featuredLinks { padding: 8px 18px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.featuredLinks a { min-width: 0; padding: 13px; border: 1px solid var(--line); color: var(--ink); text-decoration: none; display: flex; flex-direction: column; gap: 7px; }
+.featuredLinks small { color: var(--muted); font-size: 9px; line-height: 1.4; }
+
+.selectionPanel { margin-top: 24px; }
+.planSelectorGrid { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; padding: 16px; }
+.planSelectorGrid label { min-width: 0; padding: 13px; border: 1px solid var(--line); display: flex; gap: 10px; cursor: pointer; }
+.planSelectorGrid label.selected { border-color: var(--lime); background: rgba(200,247,94,.05); }
+.planSelectorGrid label > span { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.planSelectorGrid small { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.panelNote { margin: 0; padding: 0 18px 16px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.compareToolbar { display: flex; justify-content: flex-end; padding: 18px 0; }
+.compareToolbar label { color: var(--muted); font-size: 10px; }.compareToolbar select { width: 130px; margin-left: 10px; }
+.emptyCompare { min-height: 270px; border: 1px dashed var(--line); display: grid; place-content: center; text-align: center; color: var(--muted); }
+.emptyCompare strong { color: var(--lime); font-size: 62px; }
+.comparisonTableWrap { overflow: auto; border: 1px solid var(--line); }
+.planComparisonTable { width: 100%; min-width: 900px; border-collapse: collapse; background: var(--panel); }
+.planComparisonTable th, .planComparisonTable td { min-width: 190px; padding: 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 11px; }
+.planComparisonTable thead th { position: sticky; top: 64px; z-index: 3; background: #161b18; color: var(--lime); }
+.planComparisonTable tbody th { width: 190px; position: sticky; left: 0; z-index: 2; background: #101412; color: var(--muted); font: 700 9px/1.4 ui-monospace, monospace; text-transform: uppercase; }
+.compactList { margin: 0; padding-left: 16px; }.unknownPrice { display: block; margin-top: 5px; color: var(--amber); }
+.compareActions a, .compareActions button { padding: 0; background: transparent; color: var(--lime); text-decoration: none; font-size: 9px; }
+
+.catalogFilters { margin-top: 24px; padding: 16px; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px; }
+.catalogFilters label { min-width: 0; color: var(--muted); font-size: 9px; font-weight: 700; }
+.catalogFilters label > span { display: block; margin-bottom: 7px; }
+.catalogFilters input, .catalogFilters select { width: 100%; min-height: 38px; margin: 0; padding: 8px 9px; border: 1px solid var(--line); background: #0d1010; color: var(--ink); outline: 0; }
+.catalogFilters input:focus, .catalogFilters select:focus { border-color: var(--lime); }
+.catalogFilters .wideFilter { grid-column: span 2; }
+.catalogFilters .checkFilter { min-height: 38px; align-self: end; display: flex; align-items: center; gap: 8px; }.catalogFilters .checkFilter input { width: auto; min-height: auto; }
+.catalogMeta { padding: 15px 0; display: flex; gap: 5px; color: var(--muted); font-size: 10px; }.catalogMeta span { margin-left: auto; }
+.catalogGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.catalogCard, .modelCard { min-width: 0; padding: 18px; border: 1px solid var(--line); background: var(--panel); }
+.catalogCardTop, .modelCardTop { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 700 8px/1 ui-monospace, monospace; text-transform: uppercase; }
+.catalogCardTop .vendor { width: 5px; height: 18px; }.catalogCardTop b, .modelCardTop time { margin-left: auto; }
+.catalogCard h2, .modelCard h2 { margin: 16px 0 8px; font-size: 20px; }.catalogCard > p, .modelCard > p { min-height: 34px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.catalogCard dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 18px 0; background: var(--line); }
+.catalogCard dl > div { padding: 10px; background: #0d1010; }.catalogCard dt, .modelMeta dt { color: var(--muted); font-size: 8px; text-transform: uppercase; }.catalogCard dd, .modelMeta dd { margin: 5px 0 0; font-size: 10px; }
+.catalogCard .cardActions { margin-top: auto; }.catalogCard .cardActions button, .modelCard .cardActions > * { min-height: 34px; padding: 0 10px; font-size: 9px; }
+.activeButton { border-color: var(--lime); color: var(--lime); }
+.catalogEmpty { border: 1px dashed var(--line); }.catalogSource { color: var(--muted); font-size: 9px; }.catalogSource a { color: var(--lime); }
+.comparisonTray { max-width: min(1180px,calc(100% - 40px)); max-height: min(58vh,560px); position: sticky; z-index: 25; bottom: 18px; margin: 24px auto 0; border: 1px solid #52603d; background: rgba(13,16,15,.98); box-shadow: 0 16px 45px rgba(0,0,0,.5); overflow: hidden; }
+.comparisonTrayHead { min-height: 46px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.comparisonTrayHead > div { display: flex; align-items: baseline; gap: 8px; }.comparisonTrayHead span { color: var(--muted); font-size: 9px; }.comparisonTrayHead > button { background: transparent; color: var(--red); font-size: 9px; }
+.gpuCompareScroll { max-height: calc(min(58vh,560px) - 47px); overflow: auto; }
+.gpuCompareScroll table { width: 100%; min-width: 720px; border-collapse: collapse; }
+.gpuCompareScroll th, .gpuCompareScroll td { min-width: 145px; padding: 9px 11px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; font-size: 9px; }
+.gpuCompareScroll thead th { position: sticky; top: 0; z-index: 2; background: #171c19; color: var(--lime); }
+.gpuCompareScroll tbody th { position: sticky; left: 0; z-index: 1; background: #101412; color: var(--muted); }
+.gpuCompareScroll button { padding: 4px 0; background: transparent; color: var(--lime); font-size: 8px; }
+.detailOverlay { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: flex-end; background: rgba(0,0,0,.7); }
+.detailPanel { width: min(480px,100%); height: 100%; padding: 30px; overflow-y: auto; border-left: 1px solid var(--line); background: #0d1010; }.detailPanel .planClose { float: right; }.detailPanel > span { color: var(--lime); font: 700 9px/1 ui-monospace,monospace; }.detailPanel h2 { margin: 18px 0; font-size: 32px; }.detailPanel p { color: var(--muted); line-height: 1.6; }.detailPanel dl { margin: 26px 0; }.detailPanel dl > div { padding: 12px 0; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }.detailPanel dt { color: var(--muted); }.detailPanel dd { margin: 0; }
+.poolBadge { position: absolute; right: 0; bottom: 34px; padding: 13px 16px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }.poolBadge span { color: var(--muted); font-size: 8px; text-transform: uppercase; }
+.modelFilters { grid-template-columns: repeat(5,minmax(0,1fr)); }
+.modelGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.modelCardTop > div { display: flex; gap: 5px; }.modelCardTop > div span { padding: 5px 7px; background: #202622; color: #b8c0bb; }
+.modelStats { display: grid; grid-template-columns: repeat(3,1fr); gap: 1px; margin: 16px 0; background: var(--line); }.modelStats > span { padding: 11px; background: #0d1010; display: flex; flex-direction: column; gap: 4px; }.modelStats small { color: var(--muted); font-size: 8px; text-transform: uppercase; }.modelStats em { color: var(--lime); font-size: 8px; font-style: normal; }
+.memoryMatrix { display: grid; grid-template-columns: repeat(4,1fr); gap: 1px; background: var(--line); }.memoryMatrix > div { padding: 10px; background: #111614; display: flex; flex-direction: column; gap: 4px; }.memoryMatrix > div.fits { background: rgba(200,247,94,.07); }.memoryMatrix b { font-size: 9px; color: var(--lime); }.memoryMatrix span { font-size: 12px; }.memoryMatrix small, .memoryMatrix em { color: var(--muted); font-size: 7px; font-style: normal; }.memoryMatrix em { color: var(--amber); }.memoryMatrix .fits em { color: var(--lime); }
+.modelMeta { margin: 15px 0; }.modelMeta > div { padding: 8px 0; display: grid; grid-template-columns: 110px 1fr; border-bottom: 1px solid var(--line); }.modelMeta a { color: var(--lime); }.modelMeta code { color: var(--lime); }
+
+.systemLayout, .deployLayout { display: grid; grid-template-columns: 360px minmax(0,1fr); gap: 20px; margin-top: 24px; }
+.systemInputs { padding-bottom: 18px; }.systemInputs > label, .recipeInputs > label { display: block; margin: 17px 18px 0; color: var(--muted); font-size: 9px; font-weight: 700; }.unitInput { position: relative; }.unitInput input, .recipeInputs input, .recipeInputs select { width: 100%; min-height: 40px; margin-top: 7px; padding: 9px 45px 9px 10px; border: 1px solid var(--line); background: #0d1010; color: var(--ink); }.unitInput em { position: absolute; right: 12px; top: 50%; color: var(--muted); font-style: normal; font-size: 9px; }
+.systemSummary { min-height: 230px; padding: 30px; display: flex; flex-direction: column; justify-content: center; }.systemSummary > span { color: var(--lime); font: 700 9px/1 ui-monospace,monospace; }.systemSummary h2 { margin: 12px 0; font-size: 40px; }.systemSummary p { color: var(--muted); }.statusBadge { align-self: flex-start; padding: 7px 9px; font: 800 8px/1 ui-monospace,monospace; text-transform: uppercase; }.statusBadge.pass { color: var(--lime); background: rgba(200,247,94,.08); }.statusBadge.fail { color: var(--red); background: rgba(255,118,109,.08); }
+.requirementsGrid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-top: 14px; }.requirementCard { padding: 17px; border: 1px solid var(--line); background: var(--panel); }.requirementCard.pass { border-color: #4c6230; }.requirementCard.fail { border-color: #713d3a; }.requirementCard > div:first-child { display: flex; justify-content: space-between; gap: 10px; }.requirementCard > div:first-child span { color: var(--muted); font-size: 9px; }.requirementCard > div:first-child b { color: var(--amber); font-size: 9px; text-transform: uppercase; }.requirementCard.pass > div:first-child b { color: var(--lime); }.requirementCard.fail > div:first-child b { color: var(--red); }.requirementCard dl > div { margin-top: 13px; display: flex; justify-content: space-between; }.requirementCard dt { color: var(--muted); font-size: 8px; }.requirementCard dd { margin: 0; font-size: 11px; }.requirementCard p { min-height: 58px; margin: 15px 0 0; padding-top: 13px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; line-height: 1.45; }
+.systemWarnings { margin-top: 24px; }.methodCaveat { padding: 16px; border-left: 2px solid var(--amber); background: rgba(244,196,95,.045); color: var(--muted); font-size: 9px; line-height: 1.6; }
+.recipeInputs { align-self: start; padding-bottom: 20px; }.derivedInputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 17px 18px 0; }.derivedInputs label { color: var(--muted); font-size: 9px; }.lanToggle { display: flex !important; gap: 10px; align-items: flex-start; }.lanToggle input { width: auto; min-height: auto; margin-top: 2px; }.lanToggle span { display: flex; flex-direction: column; gap: 5px; }.lanToggle small { color: var(--muted); font-weight: 400; line-height: 1.5; }
+.recipeOutput { min-width: 0; }.recipeUnavailable { padding: 24px; border: 1px solid #6e4d31; background: rgba(244,196,95,.045); }.recipeUnavailable h3, .recipeWarnings h3, .prerequisites h3 { margin: 18px 18px 0; font-size: 11px; }.recipeUnavailable h3 { margin-left: 0; }.recipeUnavailable ul { padding-left: 20px; }
+.recipeSummary { display: grid; grid-template-columns: 1fr 2fr; gap: 1px; padding: 1px; background: var(--line); }.recipeSummary span { min-width: 0; padding: 13px; background: var(--panel); display: flex; flex-direction: column; gap: 5px; }.recipeSummary small { color: var(--muted); }.recipeSummary b { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.recipeWarnings { margin: 12px 0; border: 1px solid #69562f; background: rgba(244,196,95,.04); }.codePanel { margin-top: 12px; border: 1px solid var(--line); background: #080a09; }.codePanel > div { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }.codePanel > div > span { display: flex; gap: 6px; }.codePanel button { padding: 6px 9px; background: #202721; color: var(--lime); font-size: 8px; }.codePanel pre { max-height: 370px; margin: 0; padding: 16px; overflow: auto; color: #d7ded9; font: 10px/1.65 ui-monospace,monospace; white-space: pre; }.compactCode pre { max-height: 140px; }.prerequisites { margin: 12px 0; border: 1px solid var(--line); background: var(--panel); }
+
+@media (max-width: 1180px) {
+  .appHeader { grid-template-columns: auto 1fr auto; }
+  .appNav { justify-content: flex-start; overflow-x: auto; }
+  .appNav a { padding-left: 6px; padding-right: 6px; }
+  .appHeader .autoSaveBadge { display: none; }
+  .quickLinkGrid { grid-template-columns: repeat(3,1fr); }
+  .catalogGrid { grid-template-columns: repeat(2,1fr); }
+  .catalogFilters, .modelFilters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .requirementsGrid { grid-template-columns: repeat(2,1fr); }
+}
+
+@media (max-width: 760px) {
+  .appHeader { min-height: 60px; padding: 0 14px; grid-template-columns: 1fr auto; gap: 8px; }
+  .appBrand { font-size: 12px; }
+  .appBrand > span:last-child { display: none; }
+  .appNav { display: none; position: absolute; left: 0; right: 0; top: 60px; padding: 10px; flex-direction: column; border-bottom: 1px solid var(--line); background: #0d1010; box-shadow: 0 18px 38px rgba(0,0,0,.5); }
+  .appNav.open { display: flex; }
+  .appNav a { padding: 12px; font-size: 12px; }
+  .mobileNavButton { display: block; }
+  .appHeaderActions .compactButton { width: 34px; min-width: 34px; padding: 0; overflow: hidden; font-size: 0; }
+  .headerMenu > .compactButton::after { content: "↕"; font-size: 13px; }
+  .appHeaderActions > .plansButton::before { content: "▤"; font-size: 13px; }
+  .plansButton b { display: none; }
+  .appHeaderActions .languageButton { min-width: 34px; min-height: 34px; }
+  .toolkitPage { padding: 28px 18px 54px; }
+  .toolkitHero, .subappHero { min-height: 270px; padding-right: 0; }
+  .toolkitHero h1, .subappHero h1 { font-size: clamp(40px,13vw,58px); }
+  .readinessCard { position: static; width: 100%; margin-top: 26px; transform: none; }
+  .dashboardMetrics, .dashboardGrid, .bottomGrid, .systemLayout, .deployLayout { grid-template-columns: 1fr; }
+  .dashboardMetrics { grid-template-columns: 1fr 1fr; }
+  .quickLinkGrid { grid-template-columns: 1fr 1fr; }
+  .recentPlanList > article { align-items: flex-start; flex-direction: column; }
+  .featuredLinks { grid-template-columns: 1fr; }
+  .planSelectorGrid { grid-template-columns: 1fr 1fr; }
+  .catalogFilters, .modelFilters { grid-template-columns: 1fr 1fr; }
+  .catalogFilters .wideFilter { grid-column: 1 / -1; }
+  .catalogGrid, .modelGrid { grid-template-columns: 1fr; }
+  .poolBadge { position: static; margin-top: 20px; }
+  .requirementsGrid { grid-template-columns: 1fr; }
+  .memoryMatrix { grid-template-columns: 1fr 1fr; }
+  .comparisonTray { max-width: 100%; bottom: 0; margin-bottom: -54px; }
+  .recipeSummary { grid-template-columns: 1fr; }
+}

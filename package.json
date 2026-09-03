@@ -1,26 +1,49 @@
 {
   "name": "ai-homelab-planner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
     "deploy": "vinext deploy",
-    "data:gpus": "node scripts/update-gpu-database.mjs"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:browser": "playwright test",
+    "data:gpus": "node scripts/update-gpu-database.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:web:build": "cross-env AI_HOMELAB_DESKTOP=1 next build",
+    "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "desktop:build": "tauri build"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-dialog": "^2.7.3",
+    "@tauri-apps/plugin-fs": "^2.5.2",
+    "@tauri-apps/plugin-opener": "^2.5.5",
     "next": "^15.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.54.3",
+    "@playwright/test": "^1.62.1",
+    "@tauri-apps/cli": "^2.11.4",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "cross-env": "^7.0.3",
+    "jsdom": "^26.1.0",
     "typescript": "^5.8.0",
     "vinext": "^0.0.18",
-    "wrangler": "^4.128.0"
+    "vitest": "^3.2.7",
+    "wrangler": "^4.128.0",
+    "yaml": "^2.9.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.27"
   },
   "type": "module"
 }
