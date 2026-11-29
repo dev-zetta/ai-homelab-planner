@@ -9,6 +9,7 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 public static class WindowsSmokeDialog
 {
@@ -35,6 +36,10 @@ public static class WindowsSmokeDialog
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam,
         string text, uint flags, uint timeout, out IntPtr result);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam,
+        StringBuilder text, uint flags, uint timeout, out IntPtr result);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
@@ -77,14 +82,25 @@ public static class WindowsSmokeDialog
             return false;
 
         const uint setText = 0x000C;
-        const uint command = 0x0111;
+        const uint getText = 0x000D;
+        const uint buttonClick = 0x00F5;
         const uint abortIfHung = 0x0002;
         if (SendMessageTimeout(fileName, setText, IntPtr.Zero, path, abortIfHung, 2000, out IntPtr result) == IntPtr.Zero
             || result == IntPtr.Zero)
             throw new InvalidOperationException("Could not enter the test path in the file name control.");
-        if (!PostMessage(dialog, command, new IntPtr(1), confirm))
+        var enteredPath = new StringBuilder(path.Length + 16);
+        if (SendMessageTimeout(fileName, getText, new IntPtr(enteredPath.Capacity), enteredPath, abortIfHung, 2000, out _) == IntPtr.Zero
+            || enteredPath.ToString() != path)
+            throw new InvalidOperationException("The native file name control did not retain the selected test path.");
+        if (!PostMessage(confirm, buttonClick, IntPtr.Zero, IntPtr.Zero))
             throw new InvalidOperationException("Could not submit the native file dialog.");
-        return true;
+        for (int attempt = 0; attempt < 60; attempt++)
+        {
+            if (!IsWindowVisible(dialog))
+                return true;
+            Thread.Sleep(100);
+        }
+        throw new InvalidOperationException("The native file dialog stayed open after submitting the test path.");
     }
 }
 '@
