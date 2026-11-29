@@ -14,8 +14,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46323350156" > "$RUNNER_TEMP/source-run.json"
-          jq -e '.head_sha == "e5dedf458bc608773211c4c42441751eb017a286" and .conclusion == "success"' "$RUNNER_TEMP/source-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46324437234" > "$RUNNER_TEMP/source-run.json"
+          jq -e '.head_sha == "984886819285d6655129a8b4c808953b3677d9d1" and .conclusion == "success"' "$RUNNER_TEMP/source-run.json"
       - name: Check out the release public key
         uses: actions/checkout@v7
         with:
@@ -29,7 +29,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: ai-homelab-planner-*
-          run-id: 46323350156
+          run-id: 46324437234
           github-token: ${{ github.token }}
           path: downloaded-installers
 
@@ -69,12 +69,12 @@ jobs:
           gpg --batch --import ai-homelab-toolkit-release.asc
           gpg --batch --verify SHA256SUMS.asc SHA256SUMS
           sha256sum --check --strict SHA256SUMS
-          printf '%s\n' e5dedf458bc608773211c4c42441751eb017a286 > source-sha.txt
+          printf '%s\n' 984886819285d6655129a8b4c808953b3677d9d1 > source-sha.txt
 
       - name: Keep the private unsigned-installer checksum rehearsal
         uses: actions/upload-artifact@v7
         with:
-          name: unsigned-desktop-checksum-rehearsal-e5dedf4
+          name: unsigned-desktop-checksum-rehearsal-9848868
           path: |
             desktop-artifacts/SHA256SUMS
             desktop-artifacts/SHA256SUMS.asc
