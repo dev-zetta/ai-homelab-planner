@@ -57,7 +57,7 @@ On November 29, 2026, both Intel recipes returned a completed chat response on a
 
 ## Desktop distribution
 
-The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds and GitHub confirms that the release tag still points to the build commit.
+The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. Windows runs the installer on its hosted runner, and both macOS runners mount the DMG and copy the app on the matching architecture. The checks compare the installed GPU data notice with the repository copy. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds and GitHub confirms that the release tag still points to the build commit.
 
 Configure the appropriate GitHub Actions secrets before requesting a signed candidate:
 
