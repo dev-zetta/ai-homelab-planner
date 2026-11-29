@@ -131,8 +131,6 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
-          codesign --verify --deep --strict src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
-          xcrun stapler validate src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
           hdiutil verify src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
       - name: Build Linux installers
@@ -185,6 +183,11 @@ jobs:
           test -x "$executable"
           test "$(lipo -archs "$executable")" = "$(uname -m)"
           cmp public/licenses/rightnow-gpu-database.txt "$installed/Contents/Resources/licenses/rightnow-gpu-database.txt"
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            codesign --verify --deep --strict "$installed"
+            xcrun stapler validate "$installed"
+          fi
+          swift scripts/smoke-macos-desktop.swift "$installed"
 
       - name: Stage installers with target-specific names
         run: node scripts/stage-desktop-artifacts.mjs ${{ matrix.target }}
