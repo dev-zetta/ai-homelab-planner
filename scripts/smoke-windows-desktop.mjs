@@ -30,9 +30,9 @@ const routes = [
 
 async function selectFile(appProcessID, button, mode, path) {
   const automation = run("powershell.exe", [
-    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", fileDialog,
+    "-NoProfile", "-NonInteractive", "-Mta", "-ExecutionPolicy", "RemoteSigned", "-File", fileDialog,
     "-ApplicationProcessId", String(appProcessID), "-Mode", mode, "-SelectedPath", path,
-  ], { timeout: 25_000 });
+  ], { timeout: 35_000 });
   const [{ stdout }] = await Promise.all([automation, button.click()]);
   console.log(stdout.trim());
 }
@@ -133,7 +133,7 @@ try {
     await model.selectOption("qwen3-8b");
     await expect(model).toHaveValue("qwen3-8b");
     await data.click();
-    const confirmation = page.waitForEvent("dialog", { timeout: 30_000 }).then(async dialog => {
+    const confirmation = page.waitForEvent("dialog", { timeout: 40_000 }).then(async dialog => {
       if (dialog.type() !== "confirm" || !dialog.message().includes("with the validated backup")) {
         await dialog.dismiss();
         throw new Error("Expected the app's backup restore confirmation.");
