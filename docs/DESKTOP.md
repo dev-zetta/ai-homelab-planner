@@ -136,6 +136,8 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 
 Test artifacts are uploaded to the workflow run for 14 days. The signed candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
 
+On Windows, CI silently installs the NSIS package and launches the installed app at standard user integrity. It checks all eight routes in WebView2 with the optional data feeds blocked and verifies that the saved planner model and locale survive quit and relaunch. The desktop acceptance checklist also covers native file dialogs and startup on a machine with networking disabled.
+
 ## Signing and distribution
 
 Default workflow artifacts and local builds are intended for testing. The signed candidate requires the secrets and platform checks in the [release runbook](RELEASE.md#desktop-distribution).

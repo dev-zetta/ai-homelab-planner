@@ -158,7 +158,15 @@ jobs:
           if ('${{ inputs.release_candidate }}' -eq 'true' -and (Get-AuthenticodeSignature $application).Status -ne "Valid") {
             throw "The installed application must have a valid Authenticode signature."
           }
-          node scripts/smoke-windows-desktop.mjs "$application"
+          # WebView2 ignores debugging environment settings for elevated host processes.
+          $launcherDir = Join-Path $env:RUNNER_TEMP "desktop-smoke-launcher"
+          $archive = "$launcherDir.zip"
+          Invoke-WebRequest -Uri "https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne "21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44") {
+            throw "The standard-user test launcher checksum did not match."
+          }
+          Expand-Archive -Path $archive -DestinationPath $launcherDir
+          & "$launcherDir/x64/gsudo.exe" --integrity Medium (Get-Command node).Source scripts/smoke-windows-desktop.mjs "$application"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify macOS disk image installation

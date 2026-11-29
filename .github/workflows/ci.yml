@@ -62,7 +62,7 @@ jobs:
         run: npm run test:browser:worker
 
       - name: Package the tested staging Worker
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
           jq '.name = "ai-homelab-planner-staging" | .workers_dev = false | .preview_urls = false | .routes = []' dist/server/wrangler.json > dist/server/staging.wrangler.json
@@ -75,7 +75,7 @@ jobs:
           sha256sum worker-staging.tar.gz > SHA256SUMS
 
       - name: Upload the staging Worker artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: staging-worker-${{ github.sha }}

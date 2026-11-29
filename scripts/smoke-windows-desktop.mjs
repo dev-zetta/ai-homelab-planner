@@ -55,7 +55,7 @@ async function withInstalledApp(check) {
     }
     if (!port) throw new Error("The installed application's WebView2 did not provide a debugging endpoint.");
 
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000 });
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000, noDefaults: true });
     const [context] = browser.contexts();
     const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15_000 });
     await page.waitForURL(url => url.origin === origin, { timeout: 20_000 });
