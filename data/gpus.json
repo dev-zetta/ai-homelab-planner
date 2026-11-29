@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-09-03",
+  "generatedAt": "2026-11-29",
   "priceEstimatesReviewedAt": "2026-09-03",
   "scope": "Discrete PCIe GPUs suitable for local LLM inference, with at least 8 GB dedicated VRAM and modern runtime potential.",
   "upstream": {
@@ -34,15 +34,15 @@
     ]
   },
   "counts": {
-    "total": 173,
+    "total": 174,
     "byVendor": {
       "NVIDIA": 96,
       "AMD": 65,
-      "Intel": 12
+      "Intel": 13
     }
   },
   "methodology": {
-    "hardwareFields": "VRAM, architecture, memory type, bandwidth, release date, board power, bus, and specification URLs are normalized from the pinned upstream dataset.",
+    "hardwareFields": "Specifications are normalized from the pinned upstream dataset or supplemented from the vendor specification linked in the record.",
     "prevalence": "Editorial tiers exist only for manually reviewed cards. Other suitable records use the neutral catalog tier; no shipment or installation telemetry is claimed.",
     "inferredFields": "For records without a manual override, interactive LLM power is estimated at 62% of board power and relative performance from memory bandwidth. These are discovery estimates, not benchmarks.",
     "plannerFields": "Prices are present only for manually reviewed cards. Unknown prices remain null and are excluded from purchase recommendations rather than guessed."
@@ -622,6 +622,30 @@
       "notes": {
         "en": "Large HBM capacity with an older CUDA generation",
         "cs": "Velká kapacita HBM se starší generací CUDA"
+      }
+    },
+    {
+      "id": "intel-arc-pro-b70",
+      "upstreamId": "intel-arc-pro-b70",
+      "name": "Arc Pro B70",
+      "vendor": "Intel",
+      "segment": "workstation",
+      "architecture": "Xe2-HPG",
+      "releaseDate": "2026-03-25",
+      "vramGb": 32,
+      "memoryType": "GDDR6",
+      "memoryBandwidthGbps": 608,
+      "maxBoardWatts": 230,
+      "llmInferenceWatts": 143,
+      "bus": "PCIe 5.0 x16",
+      "relativeScore": 51,
+      "estimatedPriceCzk": null,
+      "market": "unknown",
+      "prevalence": "catalog",
+      "specUrl": "https://www.intel.com/content/www/us/en/products/sku/245797/intel-arc-pro-b70-graphics/specifications.html",
+      "notes": {
+        "en": "Imported catalog entry; verify runtime and driver support before purchase",
+        "cs": "Importovaná položka katalogu; před nákupem ověř podporu runtime a ovladače"
       }
     },
     {

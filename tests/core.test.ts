@@ -232,13 +232,15 @@ describe("deployment recipe safety", () => {
   });
 
   it("gives vLLM XPU startup headroom in the generated CLI and Compose", () => {
-    const gpu = gpuDatabase.find(card => card.name === "Arc B580")!;
+    const gpu = gpuDatabase.find(card => card.id === "intel-arc-pro-b70")!;
+    expect(gpu).toMatchObject({ name: "Arc Pro B70", vendor: "Intel", vram: 32, price: null });
     const plan = { ...basePlan, selected: [gpu.id], modelId: "qwen3-4b-2507" };
     const result = generateDeploymentRecipe(plan, {
       runtime: "vllm", bindHost: "127.0.0.1", modelId: plan.modelId, contextK: 4, gpuCount: 1, tensorParallel: 1,
     }, "en");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
+    expect(result.recipe.checkpoint).toMatchObject({ usableGpuGiB: 31 });
     const command: string[] = YAML.parse(result.recipe.compose).services.vllm.command;
     const flag = command.indexOf("--gpu-memory-utilization");
     expect(flag).toBeGreaterThanOrEqual(0);

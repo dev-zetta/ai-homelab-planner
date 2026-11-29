@@ -194,6 +194,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out the release public key
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Download the installer matrix
         uses: actions/download-artifact@v8
         with:
@@ -210,13 +215,18 @@ jobs:
           export GNUPGHOME
           GNUPGHOME=$(mktemp -d)
           trap 'rm -rf "$GNUPGHOME"' EXIT
+          public_key="$GITHUB_WORKSPACE/public/keys/ai-homelab-toolkit-release.asc"
+          fingerprint=$(gpg --batch --with-colons --show-keys "$public_key" | awk -F: '$1 == "fpr" && !found {print $10; found = 1}')
+          test -n "$fingerprint"
+          gpg --batch --import "$public_key"
           printf '%s' "$RELEASE_GPG_KEY" | gpg --batch --import
           cd desktop-artifacts
           find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
           mv ../SHA256SUMS .
-          printf '%s\n' "$RELEASE_GPG_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign SHA256SUMS
+          printf '%s\n' "$RELEASE_GPG_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --armor --detach-sign SHA256SUMS
           gpg --verify SHA256SUMS.asc SHA256SUMS
           sha256sum --check SHA256SUMS
+          cp "$public_key" .
 
       - name: Create the draft release
         env:

@@ -53,11 +53,11 @@ Send one local text-generation request. llama.cpp, vLLM, and SGLang expose `/v1/
 
 A successful test requires a real inference for each advertised combination. CI currently verifies generated output and browser interactions. Manifest availability and Compose parsing establish different parts of the deployment path.
 
-On November 29, 2026, both Intel recipes returned a completed chat response on an Arc B580 with the Linux `xe` driver. The llama.cpp SYCL recipe used the Qwen3 4B Instruct 2507 Q4_K_M GGUF with SHA-256 `85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9` and assigned model layers to SYCL. The vLLM XPU recipe used the catalog's BF16 checkpoint revision `cdbee75f17c01a7cc42f958dc650907174af0554` at 4,000 context tokens. The image's default GPU memory allocation exceeded the reported free memory on this host. The recipe's 85% allocation allowed the server to start and complete inference.
+On November 29, 2026, both Intel recipes returned a completed chat response on a 32 GB Arc Pro B70 (PCI ID `8086:e223`) with the Linux `xe` driver. The llama.cpp recipe used the Qwen3 4B Instruct 2507 Q4_K_M GGUF with SHA-256 `85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9`. Its log showed model layers assigned to SYCL and a CPU fallback for one flash-attention operation. The vLLM XPU recipe used the catalog's BF16 checkpoint revision `cdbee75f17c01a7cc42f958dc650907174af0554` at 4,000 context tokens. The image's default GPU memory allocation exceeded the reported free memory on this host. The recipe's 85% allocation allowed the server to start and complete inference. [Intel device specifications](https://www.intel.com/content/www/us/en/products/sku/245797/intel-arc-pro-b70-graphics/specifications.html)
 
 ## Desktop distribution
 
-The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. Windows runs the installer on its hosted runner, and both macOS runners mount the DMG and copy the app on the matching architecture. The checks compare the installed GPU data notice with the repository copy. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds and GitHub confirms that the release tag still points to the build commit.
+The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. Windows runs the installer on its hosted runner, and both macOS runners mount the DMG and copy the app on the matching architecture. The checks compare the installed GPU data notice with the repository copy. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, its detached signature, and the public signing key once the matrix succeeds and GitHub confirms that the release tag still points to the build commit.
 
 Configure the appropriate GitHub Actions secrets before requesting a signed candidate:
 
@@ -65,9 +65,13 @@ Configure the appropriate GitHub Actions secrets before requesting a signed cand
 | --- | --- |
 | Windows Authenticode | `WINDOWS_CERTIFICATE` (base64 PKCS#12) and `WINDOWS_CERTIFICATE_PASSWORD` |
 | Developer ID and Apple notarization | `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), and `APPLE_TEAM_ID` |
-| Release checksum signature | `RELEASE_GPG_KEY` (armored private signing key) and `RELEASE_GPG_PASSPHRASE` |
+| Release checksum signature | `RELEASE_GPG_KEY` (armored secret signing subkey with its public primary key) and `RELEASE_GPG_PASSPHRASE` |
 
-Provide the checksum signing public key and its fingerprint through the chosen release channel. Verify the signature and file digests. Complete the [desktop acceptance checks](DESKTOP.md#desktop-acceptance-checklist) from the signed draft on each platform, including offline startup, native backup and restore, persistence on relaunch, and install behavior. Record which artifacts and operating systems passed. Publish the verified draft after that acceptance. Declare the application's own distribution terms before distributing its source.
+After Apple Developer Program enrollment is active, the Account Holder can issue the Developer ID Application certificate for the app inside the DMG. Export that certificate with its private key from the originating keychain to the password-protected PKCS#12 used by CI. [Apple enrollment](https://developer.apple.com/programs/enroll/) · [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
+
+The checksum signing key has primary fingerprint `451C CE18 F782 F690 E3CF D169 ECC4 26B5 36DE 1BA7`. The workflow selects the signing subkey through the checked-in public key. Distribute the fingerprint through the release channel and verify the signature and file digests before installing. [Release signing public key](../public/keys/ai-homelab-toolkit-release.asc)
+
+Complete the [desktop acceptance checks](DESKTOP.md#desktop-acceptance-checklist) from the signed draft on each platform, including offline startup, native backup and restore, persistence on relaunch, and install behavior. Record which artifacts and operating systems passed. Publish the verified draft after that acceptance. Declare the application's own distribution terms before distributing its source.
 
 ## Local verification on November 29, 2026
 

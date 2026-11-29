@@ -107,7 +107,7 @@ External resource links open with `noopener`/`noreferrer` in the web build and t
 
 ## Data snapshots
 
-- The GPU catalog contains 173 suitable NVIDIA, AMD, and Intel cards normalized from the [RightNow GPU Database](https://github.com/RightNow-AI/RightNow-GPU-Database) at pinned revision `dfb3c9a54b092ad78681abb5a044e146398092a2`. Attribution is in [`data/NOTICE.md`](data/NOTICE.md).
+- The GPU catalog contains 174 NVIDIA, AMD, and Intel cards. It uses the pinned RightNow GPU Database and supplements the Arc Pro B70 from Intel’s specifications. [Catalog sources and attribution](data/NOTICE.md)
 - The model catalog favors widely used 2024–2026 checkpoints and includes explicit MoA capacity-planning presets. Bundled popularity values are replaced with public Hugging Face metadata when available.
 - The bundled exchange-rate fallback is dated September 2, 2026.
 - All 28 resource-directory entries are stamped as verified on September 3, 2026.

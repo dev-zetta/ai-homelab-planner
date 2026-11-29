@@ -19,6 +19,20 @@ const upstream = inputPath
       return response.json();
     });
 
+const arcProB70 = {
+  id: "intel-arc-pro-b70",
+  name: "Arc Pro B70",
+  vendor: "intel",
+  architecture: "Xe2-HPG",
+  releaseDate: "2026-03-25",
+  memorySize: 32,
+  memoryType: "GDDR6",
+  memoryBandwidth: 608,
+  tdp: 230,
+  busInterface: "PCIe 5.0 x16",
+  url: "https://www.intel.com/content/www/us/en/products/sku/245797/intel-arc-pro-b70-graphics/specifications.html",
+};
+
 const legacyExceptions = [
   /^Tesla P40$/i,
   /^Tesla V100/i,
@@ -89,7 +103,8 @@ function inferredRecord(gpu) {
 }
 
 const prevalenceRank = { widelyUsed: 0, notable: 1, specialist: 2, catalog: 3, legacy: 4 };
-const records = upstream
+const hardware = upstream.some(gpu => gpu.id === arcProB70.id) ? upstream : [...upstream, arcProB70];
+const records = hardware
   .filter(isSuitableForLocalLlm)
   .map(inferredRecord)
   .sort((a, b) =>
@@ -120,7 +135,7 @@ const catalog = {
   },
   counts: { total: records.length, byVendor: countsByVendor },
   methodology: {
-    hardwareFields: "VRAM, architecture, memory type, bandwidth, release date, board power, bus, and specification URLs are normalized from the pinned upstream dataset.",
+    hardwareFields: "Specifications are normalized from the pinned upstream dataset or supplemented from the vendor specification linked in the record.",
     prevalence: "Editorial tiers exist only for manually reviewed cards. Other suitable records use the neutral catalog tier; no shipment or installation telemetry is claimed.",
     inferredFields: "For records without a manual override, interactive LLM power is estimated at 62% of board power and relative performance from memory bandwidth. These are discovery estimates, not benchmarks.",
     plannerFields: "Prices are present only for manually reviewed cards. Unknown prices remain null and are excluded from purchase recommendations rather than guessed.",

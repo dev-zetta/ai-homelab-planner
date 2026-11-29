@@ -62,11 +62,11 @@ Up to four cards can be held in the persistent comparison tray. Its scrollable s
 
 ### GPU data provenance
 
-`data/gpus.json` is a versioned subset of the [RightNow GPU Database](https://github.com/RightNow-AI/RightNow-GPU-Database), pinned to revision `dfb3c9a54b092ad78681abb5a044e146398092a2`. Its Apache-2.0 attribution is recorded in `data/NOTICE.md`.
+`data/gpus.json` uses the RightNow GPU Database at revision `dfb3c9a54b092ad78681abb5a044e146398092a2` and supplements it with the Arc Pro B70 from Intel. [Catalog sources and attribution](../data/NOTICE.md)
 
-The generated catalog currently contains 173 desktop/workstation/datacenter NVIDIA, AMD, and Intel cards suitable for local inference. It generally requires at least 8 GB of dedicated VRAM, a PCIe interface, usable bandwidth and board-power data, and a 2020-or-newer release. A small exception list retains still-useful older accelerators. Mobile, embedded, integrated, mining, prototype, SXM, and duplicate variants are excluded.
+The generated catalog currently contains 174 desktop/workstation/datacenter NVIDIA, AMD, and Intel cards suitable for local inference. It generally requires at least 8 GB of dedicated VRAM, a PCIe interface, usable bandwidth and board-power data, and a 2020-or-newer release. A small exception list retains still-useful older accelerators. Mobile, embedded, integrated, mining, prototype, SXM, and duplicate variants are excluded.
 
-Architecture, memory, bus, release, bandwidth, and board-power fields come from the normalized upstream snapshot. Price, local-LLM workload power, score, prevalence tier, and localized notes are project-maintained estimates. A missing reviewed price stays `null`.
+Architecture, memory, bus, release, bandwidth, and board-power fields are normalized from the hardware sources. Price, local-LLM workload power, score, prevalence tier, and localized notes are project-maintained estimates. A missing reviewed price stays `null`.
 
 Rebuild from the pinned source with `npm run data:gpus`, or process a downloaded source file with:
 
