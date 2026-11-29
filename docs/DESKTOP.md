@@ -15,7 +15,7 @@ The setup follows the official [Tauri + Next.js integration guide](https://v2.ta
 All platforms need:
 
 - Node.js 22.12 or a newer supported LTS release and npm
-- Rust 1.88 or newer to build the locked dependency graph
+- Rust 1.88.0 or newer to build the locked dependency graph
 - the current [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 On Ubuntu 22.04, the CI workflow installs:
@@ -59,6 +59,8 @@ Check the Rust shell without bundling installers:
 ```bash
 npm run desktop:check
 ```
+
+This uses `Cargo.lock`. Quality CI runs the check on Ubuntu 22.04 with Rust 1.88.0. The installer workflow uses stable Rust on each target operating system.
 
 For a full local verification, run:
 

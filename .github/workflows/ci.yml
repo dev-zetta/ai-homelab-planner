@@ -27,8 +27,8 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Set up the minimum supported Rust toolchain
+        uses: dtolnay/rust-toolchain@1.88.0
 
       - name: Cache Rust build output
         uses: swatinem/rust-cache@v2
@@ -98,4 +98,4 @@ jobs:
         run: npm run test:browser:desktop
 
       - name: Check Tauri shell
-        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+        run: npm run desktop:check

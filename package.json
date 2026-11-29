@@ -16,7 +16,7 @@
     "data:gpus": "node scripts/update-gpu-database.mjs",
     "desktop:dev": "tauri dev",
     "desktop:web:build": "cross-env AI_HOMELAB_DESKTOP=1 next build",
-    "desktop:check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "desktop:check": "cargo check --locked --manifest-path src-tauri/Cargo.toml",
     "desktop:build": "tauri build"
   },
   "dependencies": {
