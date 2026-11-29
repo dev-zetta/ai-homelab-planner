@@ -61,6 +61,27 @@ jobs:
       - name: Test the built Cloudflare Worker
         run: npm run test:browser:worker
 
+      - name: Package the tested staging Worker
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          jq '.name = "ai-homelab-planner-staging" | .workers_dev = false | .preview_urls = false | .routes = []' dist/server/wrangler.json > dist/server/staging.wrangler.json
+          npm exec -- wrangler versions upload --dry-run --config dist/server/staging.wrangler.json --outdir "$RUNNER_TEMP/worker-dry-run"
+          output="$RUNNER_TEMP/staging-worker"
+          mkdir "$output"
+          tar --exclude=dist/server/wrangler.json -czf "$output/worker-staging.tar.gz" dist/server dist/client
+          printf '%s\n' "$GITHUB_SHA" > "$output/source-sha.txt"
+          cd "$output"
+          sha256sum worker-staging.tar.gz > SHA256SUMS
+
+      - name: Upload the staging Worker artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: staging-worker-${{ github.sha }}
+          path: ${{ runner.temp }}/staging-worker/
+          if-no-files-found: error
+
       - name: Build desktop static frontend
         run: npm run desktop:web:build
 
