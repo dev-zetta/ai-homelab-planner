@@ -72,7 +72,10 @@ async function withInstalledApp(check) {
     while (!port && Date.now() < deadline) {
       if (launchError) throw launchError;
       if (app.exitCode !== null) throw new Error(`The installed application exited during startup (${app.exitCode}).`);
-      const connection = await readTestFile(portFile);
+      const connection = await readTestFile(portFile).catch(error => {
+        if (error.code === "EBUSY") return "";
+        throw error;
+      });
       const publishedPort = connection.match(/^(\d+)\r?\n\/devtools\/browser\//)?.[1];
       if (publishedPort) {
         const targets = await webViewTargets(publishedPort);
