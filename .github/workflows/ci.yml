@@ -57,8 +57,14 @@ jobs:
       - name: Build web application
         run: npm run build
 
+      - name: Test the built Cloudflare Worker
+        run: npm run test:browser:worker
+
       - name: Build desktop static frontend
         run: npm run desktop:web:build
+
+      - name: Test the exported desktop frontend
+        run: npm run test:browser:desktop
 
       - name: Check Tauri shell
         run: cargo check --locked --manifest-path src-tauri/Cargo.toml

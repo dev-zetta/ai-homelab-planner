@@ -42,9 +42,9 @@ The planner retains the original hardware-sizing workflow while sharing state wi
 
 Model profiles are labeled as Dense, MoE, or MoA. MoE memory includes all checkpoint weights even though only some experts may execute for each token. The bundled MoA entries are capacity-planning presets for several complete resident agents, not downloadable checkpoints.
 
-The planner also renders a recommended controller/worker topology from the selected pool. Its “best next GPU” suggestion ranks compatible, in-budget candidates by a combined utility of relative score, usable VRAM, and power efficiency, normalized by reviewed purchase price; it remains a planning aid rather than a benchmark guarantee.
+The planner also renders a recommended controller/worker topology from the selected pool. Its next-GPU suggestion ranks compatible candidates within the remaining budget using relative score, usable VRAM, power efficiency, and reviewed purchase price. When part of the current GPU cost is unknown, the remaining budget is also unknown.
 
-Named plans remain linked when loaded: later draft changes update that active saved plan and its `updatedAt` timestamp. Starting a new draft or importing a plan clears the active-plan link.
+Named plans remain linked when loaded. Draft changes update the active saved plan and its `updatedAt` timestamp in the same write. Starting a new draft or importing a plan clears the active-plan link. Use the selected GPU quantity controls when a build includes several identical cards.
 
 ## Plan comparison (`/compare`)
 
@@ -142,7 +142,9 @@ Supported automatic container combinations are deliberately conservative:
 
 Automatic recipes target native Linux Docker hosts. Windows plans are rejected because a working WSL2/container backend is not represented by the current schema; native Windows runtimes remain a manual option. Mixed-vendor pools and MoA presets are also rejected with an explanation.
 
-llama.cpp requires an explicit traversal-free absolute Linux path ending in `.gguf`. Ollama uses a known catalog tag or requires an exact tag. vLLM and SGLang require a validated public Hugging Face repository ID; gated-model authentication is intentionally outside the generator. GPU count and tensor parallelism are constrained to the current plan.
+llama.cpp requires an explicit traversal-free absolute Linux path ending in `.gguf`. Ollama uses a known catalog tag or requires an exact tag. vLLM and SGLang use a verified public Hugging Face revision. The generator rejects gated checkpoints and checkpoint weights that exceed the selected GPUs' usable memory. The pinned checkpoint determines precision. The weight comparison excludes context, runtime buffers, and sharding overhead. The model metadata snapshot records its verification date in [hugging-face-checkpoints.json](../data/hugging-face-checkpoints.json).
+
+Every template pins its container image by OCI digest. GPU count and tensor parallelism are constrained to the current plan. Review device mapping and runtime support for the deployment host before use.
 
 All user-controlled shell and YAML values are validated and escaped before rendering. The default host binding is `127.0.0.1`. Opting into `0.0.0.0` shows a warning to add authentication, firewall rules, and TLS before exposing the endpoint beyond a trusted network. Always inspect generated commands, image tags, device mappings, model licenses, and runtime documentation before use.
 
@@ -166,13 +168,9 @@ The application uses browser/Tauri webview `localStorage`; no backend receives t
 
 | Key | Current content |
 | --- | --- |
-| `ai-homelab-plan` | `WorkspaceV2`: schema v2 plan, planner filters, and active named-plan ID. |
-| `ai-homelab-plans-v2` | `SavedPlanLibraryV2`: schema v2 named plans with IDs and timestamps. |
-| `ai-homelab-preferences-v1` | `AppPreferencesV1`: locale, favorites, comparison IDs, catalog/resource filters, and deployment draft. |
-| `ai-homelab-plans-v1` | Legacy named-plan library, read for migration when v2 is absent and retained during this release. |
-| `ai-homelab-locale` | Legacy locale key, read during migration and retained for downgrade compatibility. |
+| `ai-homelab-workspace-v1` | One versioned record containing the workspace, named plans, and preferences. |
 
-On first load, an unversioned or schema-v1 plan already stored under `ai-homelab-plan` is normalized and written back there as `WorkspaceV2`. The provider also migrates the early standalone `ai-homelab-resource-favorites-v1` value when the current preferences do not yet contain favorites. Legacy compatibility keys are not deleted.
+On first load, the app can migrate the earlier split records `ai-homelab-plan`, `ai-homelab-plans-v2`, and `ai-homelab-preferences-v1`. It can also read the older named-plan library and standalone locale. Standalone favorites are migrated only when there is no preferences record. Earlier keys are retained for recovery. Rolling back to a build that uses those keys will show the pre-migration state. Export a full backup to carry newer work across versions that support backup import.
 
 ### Schema summary
 
@@ -182,7 +180,7 @@ On first load, an unversioned or schema-v1 plan already stored under `ai-homelab
 - `AppPreferencesV1` stores locale, comparison currency, resource favorites, plan/GPU comparison selections, all catalog and resource filters, and deployment draft inputs.
 - Compatibility values are `official`, `community`, `experimental`, `unsupported`, or `unknown`; requirement checks are `pass`, `fail`, or `unknown`.
 
-Storage hydration normalizes ranges, removes unknown catalog IDs, limits comparison lists to four, and safely falls back to neutral defaults if a stored value cannot be read.
+Storage hydration normalizes ranges, removes unknown catalog IDs, and limits comparison lists to four. The app reports unavailable or unreadable storage and preserves the original record for recovery. Workspace controls become available after initialization.
 
 ## Plan files and full backups
 
@@ -191,7 +189,7 @@ The header's **Data** menu contains four operations:
 - **Export current plan** writes an `ai-homelab-plan` schema-v2 JSON envelope with the plan and calculated comparison totals.
 - **Import plan** accepts current v2 files plus v1 and legacy planner formats, normalizes them into a v2 draft, and leaves the named-plan library intact.
 - **Export full backup** writes an `ai-homelab-backup` schema-v1 envelope containing the workspace, named plans, and preferences; resource favorites are included in `preferences.favoriteResourceIds`.
-- **Restore full backup** validates the complete document, asks for confirmation, then replaces those three state groups together. Invalid input leaves existing state untouched.
+- **Restore full backup** validates the complete document, asks for confirmation, and writes the full replacement in one operation. If storage rejects the write, the current workspace stays intact and the user can retry.
 
 Files are limited to 5 MB by the application adapter. In a browser they use a file picker/download; in Tauri they use scoped native open/save dialogs and immediate text-file access.
 

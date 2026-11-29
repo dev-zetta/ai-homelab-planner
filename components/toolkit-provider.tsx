@@ -17,11 +17,13 @@ import {
   createDefaultPlanState,
   createDefaultPreferences,
   createPlanExport,
+  isRecord,
   loadPersistedToolkitState,
   normalizeAppBackup,
   normalizePlanExport,
   savePersistedToolkitState,
   STORAGE_KEYS,
+  type PersistedToolkitState,
 } from "../lib/storage";
 import {
   PLAN_SCHEMA_VERSION,
@@ -50,9 +52,9 @@ type ToolkitContextValue = {
   locale: AppPreferencesV1["locale"];
   rates: Record<Currency, number>;
   rateDate: string;
-  ratesAreLive: boolean;
+  liveRateCurrencies: readonly Currency[];
   modelStats: Record<string, { downloads: number; lastModified: string }>;
-  modelStatsAreLive: boolean;
+  modelStatsStatus: "live" | "partial" | "fallback";
   updatePlan: (patch: Partial<PlanStateV2> | ((current: PlanStateV2) => PlanStateV2)) => void;
   replacePlan: (plan: PlanStateV2, activePlanId?: string | null) => void;
   updatePlannerFilters: (patch: Partial<PlannerFiltersV1>) => void;
@@ -67,8 +69,7 @@ type ToolkitContextValue = {
   exportCurrentPlan: () => PlanExportV2;
   importPlanText: (text: string) => boolean;
   exportBackup: () => AppBackupV1;
-  restoreBackupText: (text: string) => boolean;
-  refreshFromStorage: () => void;
+  restoreBackup: (backup: AppBackupV1) => boolean;
 };
 
 const ToolkitContext = createContext<ToolkitContextValue | null>(null);
@@ -99,52 +100,66 @@ function plansHaveSameValues(left: PlanStateV2, right: PlanStateV2): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+function writeWorkspace(state: PersistedToolkitState): boolean {
+  try {
+    return savePersistedToolkitState(window.localStorage, state);
+  } catch {
+    return false;
+  }
+}
+
 export function ToolkitProvider({ children }: { children: ReactNode }) {
-  const [workspace, setWorkspace] = useState<WorkspaceV2>(defaultWorkspace);
-  const [savedPlans, setSavedPlans] = useState<SavedPlanV2[]>([]);
-  const [preferences, setPreferences] = useState<AppPreferencesV1>(createDefaultPreferences);
+  const [state, setState] = useState<PersistedToolkitState>(() => ({
+    workspace: defaultWorkspace(),
+    plans: [],
+    preferences: createDefaultPreferences(),
+  }));
+  const { workspace, plans: savedPlans, preferences } = state;
   const [hydrated, setHydrated] = useState(false);
   const [storageStatus, setStorageStatus] = useState<ToolkitStorageStatus>("loading");
-  const [rates, setRates] = useState<Record<Currency, number>>(fallbackRates);
-  const [rateDate, setRateDate] = useState(fallbackRateDate);
-  const [ratesAreLive, setRatesAreLive] = useState(false);
+  const [{ rates, rateDate, liveRateCurrencies }, setExchangeRates] = useState({
+    rates: fallbackRates,
+    rateDate: fallbackRateDate,
+    liveRateCurrencies: [] as Currency[],
+  });
   const [modelStats, setModelStats] = useState<Record<string, { downloads: number; lastModified: string }>>({});
-  const [modelStatsAreLive, setModelStatsAreLive] = useState(false);
-  const stateRef = useRef({ workspace, savedPlans, preferences });
+  const [modelStatsStatus, setModelStatsStatus] = useState<ToolkitContextValue["modelStatsStatus"]>("fallback");
+  const stateRef = useRef(state);
+  const hasUnsavedChanges = useRef(false);
+  const allowWrites = useRef(false);
 
-  useEffect(() => {
-    stateRef.current = { workspace, savedPlans, preferences };
-  }, [workspace, savedPlans, preferences]);
+  const publishState = useCallback((next: PersistedToolkitState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
 
-  const refreshFromStorage = useCallback(() => {
+  const refreshFromStorage = useCallback((migrate: boolean) => {
     try {
-      const loaded = loadPersistedToolkitState(window.localStorage);
-      // Migrate the standalone favorites key used by the first resources view.
-      const legacyFavorites = parseJsonText(window.localStorage.getItem("ai-homelab-resource-favorites-v1") ?? "");
-      if (Array.isArray(legacyFavorites) && loaded.preferences.favoriteResourceIds.length === 0) {
-        loaded.preferences.favoriteResourceIds = legacyFavorites.filter((id): id is string => typeof id === "string").slice(0, 500);
-      }
-      setWorkspace(loaded.workspace);
-      setSavedPlans(loaded.plans);
-      setPreferences(loaded.preferences);
-      setStorageStatus("saved");
+      const storage = window.localStorage;
+      const loaded = loadPersistedToolkitState(storage);
+      allowWrites.current = true;
+      const stored = !migrate || storage.getItem(STORAGE_KEYS.snapshot) !== null || savePersistedToolkitState(storage, loaded);
+      publishState(loaded);
+      setStorageStatus(stored ? "saved" : "unavailable");
     } catch {
+      allowWrites.current = false;
       setStorageStatus("unavailable");
     } finally {
       setHydrated(true);
     }
-  }, []);
+  }, [publishState]);
 
   useEffect(() => {
-    refreshFromStorage();
+    refreshFromStorage(true);
   }, [refreshFromStorage]);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    const stored = savePersistedToolkitState(window.localStorage, { workspace, plans: savedPlans, preferences });
+  const applyChanges = useCallback((change: (current: PersistedToolkitState) => PersistedToolkitState) => {
+    const next = change(stateRef.current);
+    const stored = allowWrites.current && writeWorkspace(next);
+    hasUnsavedChanges.current = !stored;
+    publishState(next);
     setStorageStatus(stored ? "saved" : "unavailable");
-    if (stored) window.dispatchEvent(new CustomEvent("ai-homelab:storage-changed"));
-  }, [hydrated, preferences, savedPlans, workspace]);
+  }, [publishState]);
 
   useEffect(() => {
     document.documentElement.lang = preferences.locale;
@@ -152,7 +167,9 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const syncOtherTab = (event: StorageEvent) => {
-      if (!event.key || Object.values(STORAGE_KEYS).includes(event.key as never)) refreshFromStorage();
+      if (!hasUnsavedChanges.current && (event.key === null || event.key === STORAGE_KEYS.snapshot)) {
+        refreshFromStorage(false);
+      }
     };
     window.addEventListener("storage", syncOtherTab);
     return () => window.removeEventListener("storage", syncOtherTab);
@@ -165,75 +182,96 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
         if (!response.ok) throw new Error("Exchange-rate request failed");
         return response.json();
       })
-      .then((payload: { date?: unknown; rates?: Record<string, unknown> }) => {
-        if (!payload.rates) return;
+      .then((payload: unknown) => {
+        if (controller.signal.aborted || !isRecord(payload) || !isRecord(payload.rates)
+          || typeof payload.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(payload.date)
+          || !Number.isFinite(Date.parse(payload.date))
+          || new Date(payload.date).toISOString().slice(0, 10) !== payload.date) return;
         const next = { ...fallbackRates };
+        const liveCurrencies: Currency[] = [];
         for (const currency of currencies) {
           const value = payload.rates[currency];
-          if (currency !== "CZK" && typeof value === "number") next[currency] = value;
+          if (currency !== "CZK" && typeof value === "number" && Number.isFinite(value) && value > 0) {
+            next[currency] = value;
+            liveCurrencies.push(currency);
+          }
         }
-        setRates(next);
-        if (typeof payload.date === "string") setRateDate(payload.date);
-        setRatesAreLive(true);
+        if (liveCurrencies.length) {
+          setExchangeRates({ rates: next, rateDate: payload.date, liveRateCurrencies: liveCurrencies });
+        }
       })
-      .catch(error => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setRatesAreLive(false);
-      });
+      .catch(() => {});
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     const ids = [...new Set(modelProfiles.map(model => model.popularityId).filter(Boolean))];
-    Promise.all(ids.map(async id => {
+    Promise.allSettled(ids.map(async id => {
       const safePath = id.split("/").map(segment => encodeURIComponent(segment)).join("/");
       const response = await fetch(`https://huggingface.co/api/models/${safePath}`, { signal: controller.signal });
       if (!response.ok) throw new Error("Model metadata request failed");
       const payload = await response.json() as { downloads?: unknown; lastModified?: unknown };
+      if (typeof payload?.downloads !== "number" || !Number.isFinite(payload.downloads) || payload.downloads < 0) {
+        throw new Error("Invalid download count");
+      }
       return [id, {
-        downloads: typeof payload.downloads === "number" ? payload.downloads : 0,
+        downloads: payload.downloads,
         lastModified: typeof payload.lastModified === "string" ? payload.lastModified : "",
       }] as const;
     }))
-      .then(entries => {
+      .then(results => {
+        if (controller.signal.aborted) return;
+        const entries = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
         setModelStats(Object.fromEntries(entries));
-        setModelStatsAreLive(true);
-      })
-      .catch(error => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) setModelStatsAreLive(false);
+        setModelStatsStatus(entries.length === 0 ? "fallback" : entries.length === ids.length ? "live" : "partial");
       });
     return () => controller.abort();
   }, []);
 
   const updatePlan = useCallback<ToolkitContextValue["updatePlan"]>(patch => {
-    setWorkspace(current => {
-      const nextPlan = typeof patch === "function" ? patch(current.plan) : { ...current.plan, ...patch };
-      return { ...current, plan: nextPlan };
+    applyChanges(current => {
+      const { workspace, plans } = current;
+      const plan = typeof patch === "function" ? patch(workspace.plan) : { ...workspace.plan, ...patch };
+      if (plansHaveSameValues(workspace.plan, plan)) return current;
+      return {
+        ...current,
+        workspace: { ...workspace, plan },
+        plans: workspace.activePlanId
+          ? plans.map(saved => saved.id === workspace.activePlanId ? { ...saved, plan, updatedAt: new Date().toISOString() } : saved)
+          : plans,
+      };
     });
-  }, []);
+  }, [applyChanges]);
 
   const replacePlan = useCallback((plan: PlanStateV2, activePlanId: string | null = null) => {
-    setWorkspace(current => ({ ...current, plan, activePlanId }));
-  }, []);
+    applyChanges(current => ({ ...current, workspace: { ...current.workspace, plan, activePlanId } }));
+  }, [applyChanges]);
 
   const updatePlannerFilters = useCallback((patch: Partial<PlannerFiltersV1>) => {
-    setWorkspace(current => ({ ...current, filters: { ...current.filters, ...patch } }));
-  }, []);
+    applyChanges(current => ({
+      ...current,
+      workspace: { ...current.workspace, filters: { ...current.workspace.filters, ...patch } },
+    }));
+  }, [applyChanges]);
 
   const updatePreferences = useCallback<ToolkitContextValue["updatePreferences"]>(patch => {
-    setPreferences(current => typeof patch === "function" ? patch(current) : { ...current, ...patch });
-  }, []);
+    applyChanges(current => ({
+      ...current,
+      preferences: typeof patch === "function" ? patch(current.preferences) : { ...current.preferences, ...patch },
+    }));
+  }, [applyChanges]);
 
   const setLocale = useCallback((locale: AppPreferencesV1["locale"]) => {
-    setPreferences(current => ({ ...current, locale }));
-  }, []);
+    updatePreferences({ locale });
+  }, [updatePreferences]);
 
   const saveCurrentAsPlan = useCallback((requestedName?: string) => {
     const now = new Date().toISOString();
     const current = stateRef.current;
     let number = 1;
     const label = current.preferences.locale === "cs" ? "Plán" : "Plan";
-    while (current.savedPlans.some(plan => plan.name === `${label} ${number}`)) number += 1;
+    while (current.plans.some(plan => plan.name === `${label} ${number}`)) number += 1;
     const saved: SavedPlanV2 = {
       id: createId("plan"),
       name: requestedName?.trim().slice(0, 80) || `${label} ${number}`,
@@ -241,20 +279,23 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
       updatedAt: now,
       plan: current.workspace.plan,
     };
-    setSavedPlans(plans => [saved, ...plans]);
-    setWorkspace(value => ({ ...value, activePlanId: saved.id }));
+    applyChanges(value => ({
+      ...value,
+      plans: [saved, ...value.plans],
+      workspace: { ...value.workspace, activePlanId: saved.id },
+    }));
     return saved;
-  }, []);
+  }, [applyChanges]);
 
   const loadSavedPlan = useCallback((id: string) => {
-    const saved = stateRef.current.savedPlans.find(plan => plan.id === id);
+    const saved = stateRef.current.plans.find(plan => plan.id === id);
     if (!saved) return false;
-    setWorkspace(current => ({ ...current, plan: saved.plan, activePlanId: saved.id }));
+    replacePlan(saved.plan, saved.id);
     return true;
-  }, []);
+  }, [replacePlan]);
 
   const duplicateSavedPlan = useCallback((id: string) => {
-    const source = stateRef.current.savedPlans.find(plan => plan.id === id);
+    const source = stateRef.current.plans.find(plan => plan.id === id);
     if (!source) return null;
     const now = new Date().toISOString();
     const duplicate: SavedPlanV2 = {
@@ -264,24 +305,29 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
       createdAt: now,
       updatedAt: now,
     };
-    setSavedPlans(plans => [duplicate, ...plans]);
+    applyChanges(current => ({ ...current, plans: [duplicate, ...current.plans] }));
     return duplicate;
-  }, []);
+  }, [applyChanges]);
 
   const renameSavedPlan = useCallback((id: string, name: string) => {
     const safeName = name.trim().slice(0, 80) || (stateRef.current.preferences.locale === "cs" ? "Plán" : "Plan");
-    setSavedPlans(plans => plans.map(plan => plan.id === id ? { ...plan, name: safeName, updatedAt: new Date().toISOString() } : plan));
-  }, []);
+    applyChanges(current => ({
+      ...current,
+      plans: current.plans.map(plan => plan.id === id ? { ...plan, name: safeName, updatedAt: new Date().toISOString() } : plan),
+    }));
+  }, [applyChanges]);
 
   const deleteSavedPlan = useCallback((id: string) => {
-    setSavedPlans(plans => plans.filter(plan => plan.id !== id));
-    setWorkspace(current => current.activePlanId === id ? { ...current, activePlanId: null } : current);
-    setPreferences(current => ({ ...current, comparePlanIds: current.comparePlanIds.filter(planId => planId !== id) }));
-  }, []);
+    applyChanges(({ workspace, plans, preferences }) => ({
+      workspace: workspace.activePlanId === id ? { ...workspace, activePlanId: null } : workspace,
+      plans: plans.filter(plan => plan.id !== id),
+      preferences: { ...preferences, comparePlanIds: preferences.comparePlanIds.filter(planId => planId !== id) },
+    }));
+  }, [applyChanges]);
 
   const resetDraft = useCallback(() => {
-    setWorkspace(current => ({ ...current, plan: createDefaultPlanState(), activePlanId: null }));
-  }, []);
+    replacePlan(createDefaultPlanState());
+  }, [replacePlan]);
 
   const exportCurrentPlan = useCallback(() => {
     const current = stateRef.current.workspace.plan;
@@ -291,36 +337,22 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
   const importPlanText = useCallback((text: string) => {
     const normalized = normalizePlanExport(parseJsonText(text));
     if (!normalized) return false;
-    setWorkspace(current => ({ ...current, plan: normalized.plan, activePlanId: null }));
+    replacePlan(normalized.plan);
     return true;
-  }, []);
+  }, [replacePlan]);
 
-  const exportBackup = useCallback(() => createAppBackup({
-    workspace: stateRef.current.workspace,
-    plans: stateRef.current.savedPlans,
-    preferences: stateRef.current.preferences,
-  }), []);
+  const exportBackup = useCallback(() => createAppBackup(stateRef.current), []);
 
-  const restoreBackupText = useCallback((text: string) => {
-    const normalized = normalizeAppBackup(parseJsonText(text));
-    if (!normalized) return false;
-    // Replacement occurs only after full validation; callers own confirmation UI.
-    setWorkspace(normalized.workspace);
-    setSavedPlans(normalized.plans);
-    setPreferences(normalized.preferences);
+  const restoreBackup = useCallback((backup: AppBackupV1) => {
+    const validated = normalizeAppBackup(backup);
+    if (!validated || !writeWorkspace(validated)) return false;
+    const { workspace, plans, preferences } = validated;
+    allowWrites.current = true;
+    hasUnsavedChanges.current = false;
+    publishState({ workspace, plans, preferences });
+    setStorageStatus("saved");
     return true;
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated || !workspace.activePlanId) return;
-    setSavedPlans(plans => {
-      const current = plans.find(plan => plan.id === workspace.activePlanId);
-      if (!current || plansHaveSameValues(current.plan, workspace.plan)) return plans;
-      return plans.map(plan => plan.id === workspace.activePlanId
-        ? { ...plan, plan: workspace.plan, updatedAt: new Date().toISOString() }
-        : plan);
-    });
-  }, [hydrated, workspace.activePlanId, workspace.plan]);
+  }, [publishState]);
 
   const metrics = useMemo(() => calculatePlanMetrics(workspace.plan), [workspace.plan]);
   const value = useMemo<ToolkitContextValue>(() => ({
@@ -334,9 +366,9 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
     locale: preferences.locale,
     rates,
     rateDate,
-    ratesAreLive,
+    liveRateCurrencies,
     modelStats,
-    modelStatsAreLive,
+    modelStatsStatus,
     updatePlan,
     replacePlan,
     updatePlannerFilters,
@@ -351,13 +383,12 @@ export function ToolkitProvider({ children }: { children: ReactNode }) {
     exportCurrentPlan,
     importPlanText,
     exportBackup,
-    restoreBackupText,
-    refreshFromStorage,
+    restoreBackup,
   }), [
-    hydrated, storageStatus, workspace, metrics, savedPlans, preferences, rates, rateDate, ratesAreLive,
-    modelStats, modelStatsAreLive, updatePlan, replacePlan, updatePlannerFilters, updatePreferences,
+    hydrated, storageStatus, workspace, metrics, savedPlans, preferences, rates, rateDate, liveRateCurrencies,
+    modelStats, modelStatsStatus, updatePlan, replacePlan, updatePlannerFilters, updatePreferences,
     setLocale, saveCurrentAsPlan, loadSavedPlan, duplicateSavedPlan, renameSavedPlan, deleteSavedPlan,
-    resetDraft, exportCurrentPlan, importPlanText, exportBackup, restoreBackupText, refreshFromStorage,
+    resetDraft, exportCurrentPlan, importPlanText, exportBackup, restoreBackup,
   ]);
 
   return <ToolkitContext.Provider value={value}>{children}</ToolkitContext.Provider>;

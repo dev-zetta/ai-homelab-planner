@@ -48,6 +48,7 @@ const copy = {
     updated: "Updated",
     importInvalid: "The selected file is not a supported plan.",
     backupInvalid: "The selected file is not a complete valid backup. Nothing was changed.",
+    backupWriteFailed: "The backup could not be saved. Your workspace is unchanged. Free some browser or app storage and try again.",
     restoreConfirm: "Replace this workspace, all named plans, preferences, and favorites with the validated backup?",
     deleteConfirm: "Delete this named plan?",
     workspace: "LOCAL WORKSPACE",
@@ -79,6 +80,7 @@ const copy = {
     updated: "Aktualizováno",
     importInvalid: "Vybraný soubor není podporovaný plán.",
     backupInvalid: "Vybraný soubor není úplná platná záloha. Nic se nezměnilo.",
+    backupWriteFailed: "Zálohu se nepodařilo uložit. Pracovní prostor zůstal beze změny. Uvolněte místo v úložišti prohlížeče nebo aplikace a zkuste to znovu.",
     restoreConfirm: "Nahradit pracovní prostor, pojmenované plány, předvolby a oblíbené položky ověřenou zálohou?",
     deleteConfirm: "Smazat tento pojmenovaný plán?",
     workspace: "MÍSTNÍ PRACOVNÍ PROSTOR",
@@ -92,9 +94,9 @@ function isActiveRoute(pathname: string, href: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const {
-    locale, setLocale, storageStatus, savedPlans, saveCurrentAsPlan, loadSavedPlan,
+    locale, setLocale, hydrated, storageStatus, savedPlans, saveCurrentAsPlan, loadSavedPlan,
     duplicateSavedPlan, renameSavedPlan, deleteSavedPlan, preferences, updatePreferences, exportCurrentPlan,
-    importPlanText, exportBackup, restoreBackupText,
+    importPlanText, exportBackup, restoreBackup,
   } = useToolkit();
   const t = copy[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -126,11 +128,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Validate the entire payload before asking permission to replace local data.
     let payload: unknown;
     try { payload = JSON.parse(text); } catch { payload = null; }
-    if (!normalizeAppBackup(payload)) {
+    const backup = normalizeAppBackup(payload);
+    if (!backup) {
       showNotice(t.backupInvalid);
       return;
     }
-    if (window.confirm(t.restoreConfirm) && !restoreBackupText(text)) showNotice(t.backupInvalid);
+    if (window.confirm(t.restoreConfirm) && !restoreBackup(backup)) showNotice(t.backupWriteFailed);
   };
 
   const addToComparison = (id: string) => {
@@ -161,9 +164,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className={`autoSaveBadge ${storageStatus}`} aria-live="polite"><i />{
             storageStatus === "loading" ? t.loading : storageStatus === "saved" ? t.saved : t.unavailable
           }</span>
-          <button className="languageButton" type="button" onClick={() => setLocale(locale === "en" ? "cs" : "en")} title={t.switchLocale}>{locale === "en" ? "CS" : "EN"}</button>
+          <button className="languageButton" type="button" disabled={!hydrated} onClick={() => setLocale(locale === "en" ? "cs" : "en")} title={t.switchLocale}>{locale === "en" ? "CS" : "EN"}</button>
           <div className="headerMenu">
-            <button className="secondary compactButton" type="button" onClick={() => setDataOpen(value => !value)} aria-expanded={dataOpen}>{t.data}</button>
+            <button className="secondary compactButton" type="button" disabled={!hydrated} onClick={() => setDataOpen(value => !value)} aria-expanded={dataOpen}>{t.data}</button>
             {dataOpen && <div className="headerPopover">
               <button type="button" onClick={() => { void saveJsonDocument("ai-homelab-plan-v2.json", exportCurrentPlan()); setDataOpen(false); }}>{t.exportPlan}</button>
               <button type="button" onClick={() => void chooseImport("plan")}>{t.importPlan}</button>
@@ -171,12 +174,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button type="button" onClick={() => void chooseImport("backup")}>{t.restoreBackup}</button>
             </div>}
           </div>
-          <button className="secondary compactButton plansButton" type="button" onClick={() => setPlansOpen(true)}>{t.plans}<b>{savedPlans.length}</b></button>
-          <button className="mobileNavButton" type="button" onClick={() => setMobileOpen(value => !value)} aria-label={t.menu} aria-expanded={mobileOpen}>☰</button>
+          <button className="secondary compactButton plansButton" type="button" disabled={!hydrated} onClick={() => setPlansOpen(true)}>{t.plans}<b>{savedPlans.length}</b></button>
+          <button className="mobileNavButton" type="button" disabled={!hydrated} onClick={() => setMobileOpen(value => !value)} aria-label={t.menu} aria-expanded={mobileOpen}>☰</button>
         </div>
       </header>
 
-      <div className="appContent">{children}</div>
+      <div className="appContent" inert={!hydrated} aria-busy={!hydrated}>{children}</div>
 
       {plansOpen && <div className="planOverlay shellOverlay" onMouseDown={event => event.target === event.currentTarget && setPlansOpen(false)}>
         <aside className="planDrawer" role="dialog" aria-modal="true" aria-labelledby="shared-plan-library-title">

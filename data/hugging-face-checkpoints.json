@@ -1,0 +1,25 @@
+{
+  "verifiedOn": "2026-11-29",
+  "source": "Hugging Face Hub model metadata (gated, private, sha, safetensors.parameters)",
+  "checkpoints": {
+    "Qwen/Qwen3-8B": {"access":"public","revision":"b968826d9c46dd6066d109eabc6255188de91218","tensorBytes":16381470720,"precision":"BF16"},
+    "Qwen/Qwen3-Coder-30B-A3B-Instruct": {"access":"public","revision":"b2cff646eb4bb1d68355c01b18ae02e7cf42d120","tensorBytes":61064245248,"precision":"BF16"},
+    "Qwen/Qwen3.6-35B-A3B": {"access":"public","revision":"345d467b117d1fd5eda9b879a5988de9ae5f47a7","tensorBytes":71903645408,"precision":"BF16"},
+    "openai/gpt-oss-20b": {"access":"public","revision":"6cee5e81ee83917806bbde320786a8fb61efebee","tensorBytes":22719216768,"precision":"mixed"},
+    "Qwen/Qwen3-4B-Instruct-2507": {"access":"public","revision":"cdbee75f17c01a7cc42f958dc650907174af0554","tensorBytes":8044936192,"precision":"BF16"},
+    "zai-org/GLM-4.7-Flash": {"access":"public","revision":"7dd20894a642a0aa287e9827cb1a1f7f91386b67","tensorBytes":62442983168,"precision":"mixed"},
+    "google/gemma-4-26B-A4B-it": {"access":"public","revision":"4d7ae4984b7db7de8f8457170b3f1a419ee76d52","tensorBytes":51611872412,"precision":"BF16"},
+    "ibm-granite/granite-4.1-8b": {"access":"public","revision":"1504002f650e656a0a3789d99574df12e3e94ed0","tensorBytes":17583185920,"precision":"BF16"},
+    "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4": {"access":"public","revision":"bee7596271d1495f6992ae224aefde4410e816b8","tensorBytes":34765989040,"precision":"mixed"},
+    "Qwen/Qwen2.5-7B-Instruct": {"access":"public","revision":"a09a35458c702b33eeacc393d103063234e8bc28","tensorBytes":15231233024,"precision":"BF16"},
+    "Qwen/Qwen3-14B": {"access":"public","revision":"40c069824f4251a91eefaf281ebe4c544efd3e18","tensorBytes":29536614400,"precision":"BF16"},
+    "Qwen/Qwen3-32B": {"access":"public","revision":"9216db5781bf21249d130ec9da846c4624c16137","tensorBytes":65524246528,"precision":"BF16"},
+    "openai/gpt-oss-120b": {"access":"public","revision":"b5c939de8f754692c1647ca79fbf85e8c1e70f8a","tensorBytes":118996527744,"precision":"mixed"},
+    "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B": {"access":"public","revision":"711ad2ea6aa40cfca18895e8aca02ab92df1a746","tensorBytes":65527752704,"precision":"BF16"},
+    "microsoft/phi-4": {"access":"public","revision":"2db69c1c3e91a05d2c64a3185acfbaf36f744e25","tensorBytes":29319014400,"precision":"BF16"},
+    "Qwen/Qwen3-Coder-Next": {"access":"public","revision":"a7fbcb5c0e12d62a448eaa0e260346bf5dcc0feb","tensorBytes":159348782592,"precision":"BF16"},
+    "meta-llama/Llama-3.1-8B-Instruct": {"access":"gated"},
+    "google/gemma-3-27b-it": {"access":"gated"},
+    "meta-llama/Llama-3.3-70B-Instruct": {"access":"gated"}
+  }
+}

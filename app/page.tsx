@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { gpuDatabase, gpuDatabaseMeta } from "./gpu-database";
-import { modelProfiles } from "./planner-data";
+import { gpuDatabase, gpuDatabaseMeta, gpuPriceSnapshotDate } from "./gpu-database";
+import { currencies, modelProfiles } from "./planner-data";
 import { resources } from "./resources/resource-data";
 import { createPlanExport } from "../lib/storage";
 import { calculatePlanComparisonTotals } from "../lib/calculations";
@@ -52,6 +52,8 @@ const copy = {
     catalog: "GPU catalog",
     live: "Live",
     fallback: "Bundled fallback",
+    partial: "Live and bundled",
+    priceSnapshot: "GPU price snapshot",
     bundled: "Bundled snapshot",
     entries: "entries",
     featured: "Featured resources",
@@ -104,6 +106,8 @@ const copy = {
     catalog: "Katalog GPU",
     live: "Živě",
     fallback: "Přibalená záloha",
+    partial: "Živá i přibalená data",
+    priceSnapshot: "Snapshot cen GPU",
     bundled: "Přibalený snapshot",
     entries: "položek",
     featured: "Doporučené zdroje",
@@ -129,9 +133,10 @@ const quickLinks = [
 export default function DashboardPage() {
   const {
     locale, plan, metrics, rates, savedPlans, loadSavedPlan, duplicateSavedPlan,
-    preferences, updatePreferences, resetDraft, ratesAreLive, modelStatsAreLive, rateDate,
+    preferences, updatePreferences, resetDraft, liveRateCurrencies, modelStatsStatus, rateDate,
   } = useToolkit();
   const t = copy[locale];
+  const rateStatus = liveRateCurrencies.length === 0 ? "fallback" : liveRateCurrencies.length === currencies.length - 1 ? "live" : "partial";
   const model = modelProfiles.find(item => item.id === plan.modelId) ?? modelProfiles[0];
   const money = new Intl.NumberFormat(locale === "cs" ? "cs-CZ" : "en-US", {
     style: "currency", currency: plan.currency, maximumFractionDigits: plan.currency === "CZK" ? 0 : 2,
@@ -196,7 +201,15 @@ export default function DashboardPage() {
       <section className="toolkitSection"><div className="sectionHeading"><div><span>03</span><h2>{t.quick}</h2></div></div><div className="quickLinkGrid">{quickLinks.map(item => <Link key={item.href} href={item.href}><span>↗</span><b>{item[locale]}</b><small>{locale === "cs" ? item.detailCs : item.detailEn}</small></Link>)}</div></section>
 
       <div className="dashboardGrid bottomGrid">
-        <section className="toolkitCard"><div className="sectionHeading"><div><span>04</span><h2>{t.feeds}</h2></div></div><div className="freshnessList"><div><i className={ratesAreLive ? "live" : "snapshot"} /><span><b>{t.rates}</b><small>{ratesAreLive ? `${t.live} · ${rateDate}` : `${t.fallback} · ${rateDate}`}</small></span></div><div><i className={modelStatsAreLive ? "live" : "snapshot"} /><span><b>{t.popularity}</b><small>{modelStatsAreLive ? t.live : t.fallback}</small></span></div><div><i className="snapshot" /><span><b>{t.catalog}</b><small>{t.bundled} · {gpuDatabase.length} {t.entries} · {gpuDatabaseMeta.revision}</small></span></div></div></section>
+        <section className="toolkitCard">
+          <div className="sectionHeading"><div><span>04</span><h2>{t.feeds}</h2></div></div>
+          <div className="freshnessList">
+            <div><i className={rateStatus === "live" ? "live" : "snapshot"} /><span><b>{t.rates}</b><small>{t[rateStatus]} · {rateDate}</small></span></div>
+            <div><i className={modelStatsStatus === "live" ? "live" : "snapshot"} /><span><b>{t.popularity}</b><small>{t[modelStatsStatus]}</small></span></div>
+            <div><i className="snapshot" /><span><b>{t.catalog}</b><small>{t.bundled} · {gpuDatabase.length} {t.entries} · {gpuDatabaseMeta.revision}</small></span></div>
+            <div><i className="snapshot" /><span><b>{t.priceSnapshot}</b><small>{gpuPriceSnapshotDate}</small></span></div>
+          </div>
+        </section>
         <section className="toolkitCard"><div className="sectionHeading"><div><span>05</span><h2>{t.featured}</h2></div><Link href="/resources">{t.open} →</Link></div><div className="featuredLinks">{resources.filter(resource => resource.featured).slice(0, 4).map(resource => <a key={resource.id} href={resource.url} target="_blank" rel="noopener noreferrer"><b>{resource.title}</b><small>{resource.description[locale]}</small></a>)}</div></section>
       </div>
     </main>

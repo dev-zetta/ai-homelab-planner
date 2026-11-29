@@ -1,6 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-09-03",
+  "priceEstimatesReviewedAt": "2026-09-03",
   "scope": "Discrete PCIe GPUs suitable for local LLM inference, with at least 8 GB dedicated VRAM and modern runtime potential.",
   "upstream": {
     "name": "RightNow GPU Database",

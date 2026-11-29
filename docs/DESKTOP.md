@@ -14,9 +14,9 @@ The setup follows the official [Tauri + Next.js integration guide](https://v2.ta
 
 All platforms need:
 
-- Node.js 22 or newer and npm;
-- the Rust toolchain compatible with the crate's minimum Rust version, 1.77.2; and
-- the current [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/).
+- Node.js 22.12 or a newer supported LTS release and npm
+- Rust 1.88 or newer to build the locked dependency graph
+- the current [Tauri platform prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 On Ubuntu 22.04, the CI workflow installs:
 
@@ -69,6 +69,7 @@ npm test
 npm run test:browser
 npm run build
 npm run desktop:web:build
+npm run test:browser:desktop
 npm run desktop:check
 ```
 
@@ -122,9 +123,9 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 
 ## CI packaging
 
-`.github/workflows/ci.yml` runs on pull requests and `main`. With Node 22 and stable Rust it runs unit/component tests, Playwright browser smoke tests, TypeScript checking, the Vinext web build, desktop static export, and `cargo check --locked` on Ubuntu 22.04.
+`.github/workflows/ci.yml` runs on pull requests and `main`. With Node 22 and stable Rust it runs unit/component tests, TypeScript checking, and Playwright browser smoke tests against the development server, built Worker, and desktop static export. It also runs `cargo check --locked` on Ubuntu 22.04.
 
-`.github/workflows/desktop.yml` runs manually or for `v*` tags. It builds this unsigned matrix with the official Tauri action pattern:
+`.github/workflows/desktop.yml` runs manually or for `v*` tags and builds the following matrix:
 
 | Target | Bundles |
 | --- | --- |
@@ -133,19 +134,19 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 | macOS Apple Silicon | app bundle and DMG |
 | macOS Intel | app bundle and DMG |
 
-Artifacts are uploaded to the workflow run for 14 days. The workflow does not publish a GitHub release and the application has no updater.
+Test artifacts are uploaded to the workflow run for 14 days. The signed candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
 
 ## Signing and distribution
 
-CI artifacts and default local builds are development artifacts until independently signed. Users may see Windows SmartScreen, macOS Gatekeeper, or Linux package-integrity warnings for unsigned files.
+Default workflow artifacts and local builds are intended for testing. The signed candidate requires the secrets and platform checks in the [release runbook](RELEASE.md#desktop-distribution).
 
-Production distribution requires platform-specific signing outside the current repository configuration:
+The candidate pipeline uses platform-specific signing:
 
-- Windows: a suitable code-signing certificate and protected signing credentials;
-- macOS: an Apple Developer ID certificate, hardened-runtime-compatible signing, notarization, and stapling; and
-- Linux: the signing or repository metadata expected by the chosen distribution channel.
+- Windows uses Authenticode and verifies the installer signature.
+- macOS uses Developer ID signing and checks the app's notarization ticket before distributing it in a DMG.
+- Linux uses the signed release checksum manifest for direct-download Debian and AppImage packages.
 
-Never commit private keys, certificates, passwords, or signing tokens. Provide them through the CI secret mechanism for the target platform. Enabling signing, publishing releases, or adding an updater is intentionally outside the current project scope.
+Configure signing credentials through GitHub Actions secrets. The desktop acceptance checklist applies to the exact files attached to the draft.
 
 ## Desktop acceptance checklist
 

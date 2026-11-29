@@ -49,6 +49,15 @@ describe("planning calculations", () => {
     expect(totals.unknownPriceCount).toBe(1);
   });
 
+  it("counts each physical card of the same model across planning and persistence", () => {
+    const plan = { ...createDefaultPlanState(), selected: ["3090", "3090"] };
+    const storedPlan = normalizePlanExport(createPlanExport(plan))?.plan;
+    expect(storedPlan?.selected).toEqual(["3090", "3090"]);
+    const metrics = calculatePlanMetrics(plan);
+    expect(metrics).toMatchObject({ selectedGpuCount: 2, totalVramGb: 48, maxGpuWatts: 700, purchaseCzk: 38_000 });
+    expect(metrics.systemRequirements.fullLengthGpuSlots.required).toBe(2);
+  });
+
   it("uses a realistic LLM estimate capped by maximum board power", () => {
     const gpu = gpuDatabase.find(item => item.id === "3090")!;
     const estimate = estimatedGpuWatts(gpu, "llmInference", 1, 8, 16);
@@ -91,13 +100,50 @@ describe("versioned persistence and migration", () => {
     expect(state.plans).toHaveLength(1);
     expect(state.preferences.locale).toBe("cs");
     expect(savePersistedToolkitState(storage, state)).toBe(true);
-    expect(storage.getItem(STORAGE_KEYS.planLibrary)).toContain('"schemaVersion":2');
+    expect(storage.getItem(STORAGE_KEYS.snapshot)).toContain('"schemaVersion":1');
+    expect(loadPersistedToolkitState(storage)).toEqual(state);
     expect(storage.getItem(STORAGE_KEYS.legacyPlanLibrary)).not.toBeNull();
+  });
+
+  it("keeps the previous workspace, plans, and preferences together if a snapshot write fails", () => {
+    const storage = new MemoryStorage();
+    const previous = loadPersistedToolkitState(storage);
+    expect(savePersistedToolkitState(storage, previous)).toBe(true);
+    const incoming = {
+      ...previous,
+      workspace: { ...previous.workspace, plan: { ...previous.workspace.plan, modelId: "phi-4" } },
+      preferences: { ...previous.preferences, locale: "cs" as const },
+    };
+    const unavailable = {
+      getItem: storage.getItem.bind(storage),
+      setItem() { throw new DOMException("Storage is full", "QuotaExceededError"); },
+    };
+    expect(savePersistedToolkitState(unavailable, incoming)).toBe(false);
+    expect(loadPersistedToolkitState(storage)).toEqual(previous);
+    expect(savePersistedToolkitState(storage, incoming)).toBe(true);
+    expect(loadPersistedToolkitState(storage)).toEqual(incoming);
+  });
+
+  it("migrates legacy favorites only when no preferences exist", () => {
+    const storage = new MemoryStorage();
+    storage.setItem(STORAGE_KEYS.legacyFavorites, '["llama-cpp"]');
+    const migrated = loadPersistedToolkitState(storage);
+    expect(migrated.preferences.favoriteResourceIds).toEqual(["llama-cpp"]);
+    storage.setItem(STORAGE_KEYS.preferences, JSON.stringify(createDefaultPreferences()));
+    const explicitlyCleared = loadPersistedToolkitState(storage);
+    expect(explicitlyCleared.preferences.favoriteResourceIds).toEqual([]);
+    expect(savePersistedToolkitState(storage, explicitlyCleared)).toBe(true);
+    expect(loadPersistedToolkitState(storage).preferences.favoriteResourceIds).toEqual([]);
   });
 
   it("round-trips v2 exports/backups and rejects malformed complete backups", () => {
     const plan = { ...createDefaultPlanState(), selected: ["3090"] };
-    expect(normalizePlanExport(createPlanExport(plan))?.plan.selected).toEqual(["3090"]);
+    const file = createPlanExport(plan);
+    expect(normalizePlanExport(file)?.plan.selected).toEqual(["3090"]);
+    expect(normalizePlanExport({ ...file, kind: "other-product" })).toBeNull();
+    expect(normalizePlanExport({ ...file, schemaVersion: 9000 })).toBeNull();
+    expect(normalizePlanExport({ ...file, plan: { ...plan, modelId: "missing" } })).toBeNull();
+    expect(normalizePlanExport({ ...file, plan: { selected: [] } })).toBeNull();
     // Legacy/v1 envelopes remain importable.
     expect(normalizePlanExport({ schemaVersion: 1, plan: { ...plan, systemProfile: undefined } })?.schemaVersion).toBe(2);
     const workspace = { schemaVersion: 2 as const, plan, filters: { gpuQuery: "", gpuVendor: "all" as const, gpuSegment: "all" as const, gpuMinVram: 0 }, activePlanId: null };
@@ -120,9 +166,45 @@ describe("deployment recipe safety", () => {
     }, "en");
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(() => YAML.parse(result.recipe.compose)).not.toThrow();
+    const compose = YAML.parse(result.recipe.compose);
+    expect(compose.services["llama-cpp"].image).toBe(result.recipe.image);
+    expect(compose.services["llama-cpp"]).not.toHaveProperty("container_name");
     expect(result.recipe.cli).toContain("docker run");
+    expect(result.recipe.image).toMatch(/@sha256:[0-9a-f]{64}$/);
     expect(result.recipe.endpoint).toBe("http://127.0.0.1:8080");
+  });
+
+  it.each(["vllm", "sglang"] as const)("%s uses the public checkpoint revision and rejects gated or oversized weights", runtime => {
+    const input = { runtime, bindHost: "127.0.0.1", contextK: 4, gpuCount: 1, tensorParallel: 1 };
+    const supported = generateDeploymentRecipe(basePlan, { ...input, modelId: basePlan.modelId }, "en");
+    expect(supported.ok).toBe(true);
+    if (!supported.ok) return;
+    expect(supported.recipe.checkpoint).toMatchObject({ precision: "BF16", usableGpuGiB: 23 });
+    expect(supported.recipe.cli).toContain(supported.recipe.checkpoint?.revision);
+
+    for (const [modelId, code] of [
+      ["gemma-3-27b-it", "gated_checkpoint"],
+      ["qwen3-32b", "checkpoint_weights_exceed_gpu_memory"],
+    ] as const) {
+      const result = generateDeploymentRecipe({ ...basePlan, modelId }, { ...input, modelId }, "en");
+      expect(result.ok).toBe(false);
+      expect(result.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code })]));
+    }
+  });
+
+  it("gives vLLM XPU startup headroom in the generated CLI and Compose", () => {
+    const gpu = gpuDatabase.find(card => card.name === "Arc B580")!;
+    const plan = { ...basePlan, selected: [gpu.id], modelId: "qwen3-4b-2507" };
+    const result = generateDeploymentRecipe(plan, {
+      runtime: "vllm", bindHost: "127.0.0.1", modelId: plan.modelId, contextK: 4, gpuCount: 1, tensorParallel: 1,
+    }, "en");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const command: string[] = YAML.parse(result.recipe.compose).services.vllm.command;
+    const flag = command.indexOf("--gpu-memory-utilization");
+    expect(flag).toBeGreaterThanOrEqual(0);
+    expect(command[flag + 1]).toBe("0.85");
+    expect(result.recipe.cli).toMatch(/--gpu-memory-utilization\s+(?:\\\n\s+)?0\.85/);
   });
 
   it("rejects unsafe paths, mixed/Windows pools, and MoA presets", () => {

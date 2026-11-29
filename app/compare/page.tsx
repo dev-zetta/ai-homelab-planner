@@ -85,7 +85,7 @@ export default function ComparePage() {
         <tr><th>{t.quant}</th>{cells(saved => quantLabels[saved.plan.quant])}</tr>
         <tr><th>{t.context}</th>{cells(saved => `${saved.plan.contextK}K`)}</tr>
         <tr><th>{t.runtime}</th>{cells(saved => `${softwareOptions.find(item => item.id === saved.plan.softwareId)?.name ?? saved.plan.softwareId} · ${optimizationOptions.find(item => item.id === saved.plan.optimizationId)?.name[locale] ?? saved.plan.optimizationId}`)}</tr>
-        <tr><th>{t.gpus}</th>{cells(saved => saved.plan.selected.length ? <ul className="compactList">{saved.plan.selected.map(id => <li key={id}>{gpuDatabase.find(gpu => gpu.id === id)?.name ?? id}</li>)}</ul> : "—")}</tr>
+        <tr><th>{t.gpus}</th>{cells(saved => saved.plan.selected.length ? <ul className="compactList">{saved.plan.selected.map((id, index) => <li key={`${id}-${index}`}>{gpuDatabase.find(gpu => gpu.id === id)?.name ?? id}</li>)}</ul> : "—")}</tr>
         <tr><th>{t.memory}</th>{cells((_, metrics) => `${number.format(metrics.usableVramGb)} / ${number.format(metrics.requiredVramGb)} GB`)}</tr>
         <tr><th>{t.fit}</th>{cells((_, metrics) => <span className={metrics.fitsGpuPool ? "good" : "bad"}>{metrics.fitsSingleGpu ? t.single : metrics.fitsGpuPool ? t.pool : t.insufficient}</span>)}</tr>
         <tr><th>{t.performance}</th>{cells((_, metrics) => number.format(metrics.effectiveScore))}</tr>

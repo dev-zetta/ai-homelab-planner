@@ -102,6 +102,7 @@ const countsByVendor = Object.fromEntries(["NVIDIA", "AMD", "Intel"].map(vendor 
 const catalog = {
   schemaVersion: 2,
   generatedAt: new Date().toISOString().slice(0, 10),
+  priceEstimatesReviewedAt: existingCatalog.priceEstimatesReviewedAt,
   scope: "Discrete PCIe GPUs suitable for local LLM inference, with at least 8 GB dedicated VRAM and modern runtime potential.",
   upstream: {
     name: "RightNow GPU Database",

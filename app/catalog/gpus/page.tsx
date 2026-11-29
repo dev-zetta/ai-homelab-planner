@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useToolkit } from "../../../components/toolkit-provider";
 import { estimatedGpuWatts } from "../../../lib/calculations";
 import type { GpuCatalogFiltersV1 } from "../../../lib/toolkit-types";
-import { gpuDatabase, gpuDatabaseMeta, type Gpu } from "../../gpu-database";
+import { gpuDatabase, gpuDatabaseMeta, gpuPriceSnapshotDate, type Gpu } from "../../gpu-database";
 import { hostEnvironmentOptions, modelProfiles, softwareOptions } from "../../planner-data";
 
 const copy = {
   en: {
+    priceSnapshot: "GPU price snapshot",
     eyebrow: "BUNDLED HARDWARE EXPLORER", title: "Find the right GPU pool.", intro: "Search the local catalog, compare up to four cards, and append a candidate to the current planner draft.",
     search: "Search", vendor: "Vendor", segment: "Segment", vram: "Minimum VRAM", release: "Released since", bandwidth: "Minimum bandwidth", estPower: "Maximum estimated LLM power", maxPower: "Maximum board power", priceOnly: "Reviewed prices only", sort: "Sort",
     all: "All", consumer: "Consumer", workstation: "Workstation", datacenter: "Datacenter", results: "results", add: "Add to planner", added: "Already in draft", compare: "Compare", details: "Details", close: "Close", clear: "Clear comparison", remove: "Remove",
@@ -18,6 +19,7 @@ const copy = {
     bundled: "bundled", bandwidthLabel: "Bandwidth", osReserve: "Usable after OS reserve", architectureLabel: "Architecture", releaseLabel: "Release", vendorLabel: "Vendor / segment", busLabel: "Bus", openDetails: "Open details",
   },
   cs: {
+    priceSnapshot: "Snapshot cen GPU",
     eyebrow: "PŘIBALENÝ PRŮZKUMNÍK HARDWARU", title: "Najděte vhodnou GPU sestavu.", intro: "Prohledejte lokální katalog, porovnejte až čtyři karty a přidejte kandidáta do aktuálního konceptu.",
     search: "Hledat", vendor: "Výrobce", segment: "Segment", vram: "Minimální VRAM", release: "Vydáno od", bandwidth: "Minimální propustnost", estPower: "Maximum odhadovaného LLM příkonu", maxPower: "Maximum příkonu karty", priceOnly: "Pouze ověřené ceny", sort: "Řazení",
     all: "Vše", consumer: "Spotřebitelské", workstation: "Pracovní stanice", datacenter: "Datacentrum", results: "výsledků", add: "Přidat do plánovače", added: "Již v konceptu", compare: "Porovnat", details: "Detaily", close: "Zavřít", clear: "Vymazat porovnání", remove: "Odebrat",
@@ -127,7 +129,7 @@ export default function GpuCatalogPage() {
       </aside>}
 
       {detail && <div className="detailOverlay" onMouseDown={event => event.target === event.currentTarget && setDetailId(null)}><aside className="detailPanel" role="dialog" aria-modal="true"><button className="planClose" type="button" onClick={() => setDetailId(null)} aria-label={t.close}>×</button><span>{detail.vendor} · {t[detail.segment]}</span><h2>{detail.name}</h2><p>{detail.note[locale]}</p><dl><div><dt>{t.architectureLabel}</dt><dd>{detail.architecture}</dd></div><div><dt>{t.releaseLabel}</dt><dd>{detail.releaseDate}</dd></div><div><dt>VRAM</dt><dd>{detail.vram} GB {detail.memoryType}</dd></div><div><dt>{t.bandwidthLabel}</dt><dd>{number.format(detail.memoryBandwidthGbps)} GB/s</dd></div><div><dt>{t.power}</dt><dd>≈ {estimated(detail)} / {detail.maxWatts} W</dd></div><div><dt>{t.price}</dt><dd>{detail.price === null ? t.notReviewed : money(detail.price)}</dd></div></dl><a className="primary linkButton" href={detail.specUrl} target="_blank" rel="noopener noreferrer">{t.spec} ↗</a></aside></div>}
-      <p className="catalogSource">{t.source}: <a href={gpuDatabaseMeta.url} target="_blank" rel="noopener noreferrer">{gpuDatabaseMeta.name} ↗</a></p>
+      <p className="catalogSource">{t.priceSnapshot} · {gpuPriceSnapshotDate}. {t.source} · <a href={gpuDatabaseMeta.url} target="_blank" rel="noopener noreferrer">{gpuDatabaseMeta.name} ↗</a></p>
     </main>
   );
 }

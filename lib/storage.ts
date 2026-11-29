@@ -13,7 +13,6 @@ import {
   DEFAULT_PLANNER_FILTERS_V1,
   DEFAULT_PLAN_STATE_V2,
   DEFAULT_SYSTEM_PROFILE,
-  PLAN_LIBRARY_SCHEMA_VERSION,
   PLAN_SCHEMA_VERSION,
   type AppBackupV1,
   type AppPreferencesV1,
@@ -33,18 +32,19 @@ import {
   type RecipeValidationIssue,
   type RecipeValidationResult,
   type ResourceFiltersV1,
-  type SavedPlanLibraryV2,
   type SavedPlanV2,
   type SystemProfile,
   type WorkspaceV2,
 } from "./toolkit-types";
 
 export const STORAGE_KEYS = {
+  snapshot: "ai-homelab-workspace-v1",
   workspace: "ai-homelab-plan",
   planLibrary: "ai-homelab-plans-v2",
   preferences: "ai-homelab-preferences-v1",
   legacyPlanLibrary: "ai-homelab-plans-v1",
   legacyLocale: "ai-homelab-locale",
+  legacyFavorites: "ai-homelab-resource-favorites-v1",
 } as const;
 
 export interface StorageLike {
@@ -57,6 +57,9 @@ export interface PersistedToolkitState {
   plans: SavedPlanV2[];
   preferences: AppPreferencesV1;
 }
+
+const workspaceStorageVersion = 1;
+const maxStorageLength = 5_000_000;
 
 const quantValues: readonly QuantBytes[] = [0.56, 0.69, 1.06, 2];
 const contextValues: readonly ContextK[] = [4, 16, 32, 128, 256, 1024];
@@ -178,7 +181,7 @@ export function normalizePlanState(payload: unknown): PlanStateV2 | null {
         ? payload.selectedGpus.map(gpu => isRecord(gpu) ? gpu.id : undefined)
         : undefined;
   if (selectedValue) {
-    result.selected = uniqueIdentifiers(selectedValue, gpuIds.size, gpuIds);
+    result.selected = selectedValue.filter((id): id is string => typeof id === "string" && gpuIds.has(id));
     recognized += 1;
   }
 
@@ -368,10 +371,6 @@ export function normalizeSavedPlans(payload: unknown): SavedPlanV2[] {
   return plans;
 }
 
-export function createSavedPlanLibrary(plans: readonly SavedPlanV2[]): SavedPlanLibraryV2 {
-  return { schemaVersion: PLAN_LIBRARY_SCHEMA_VERSION, plans: normalizeSavedPlans({ plans }) };
-}
-
 function normalizeGpuCatalogFilters(payload: unknown): GpuCatalogFiltersV1 {
   const source = isRecord(payload) ? payload : {};
   const sortValues: GpuCatalogFiltersV1["sort"][] = ["score", "release", "vram", "bandwidth", "estimatedPower", "maxPower", "price"];
@@ -481,8 +480,23 @@ export function createPlanExport(
 }
 
 export function normalizePlanExport(payload: unknown): PlanExportV2 | null {
+  if (!isRecord(payload)) return null;
+  const { kind, schemaVersion, exportedAt } = payload;
+  if (kind !== undefined && kind !== "ai-homelab-plan") return null;
+
+  if (schemaVersion === PLAN_SCHEMA_VERSION) {
+    if (kind !== "ai-homelab-plan" || !isRecord(payload.plan)
+      || typeof exportedAt !== "string" || !Number.isFinite(Date.parse(exportedAt))) return null;
+    const plan = normalizePlanState(payload.plan);
+    if (!plan || !canonicalPayloadContains(payload.plan, plan)) return null;
+    return { kind, schemaVersion, exportedAt: normalizedTimestamp(exportedAt, new Date(0).toISOString()), plan };
+  }
+
+  if (schemaVersion !== undefined && schemaVersion !== 1) return null;
+  if (schemaVersion === 1 && !isRecord(payload.plan)) return null;
+  if (kind !== undefined && schemaVersion === undefined) return null;
   const plan = normalizePlanState(payload);
-  if (!plan || !isRecord(payload)) return null;
+  if (!plan) return null;
   return {
     kind: "ai-homelab-plan",
     schemaVersion: PLAN_SCHEMA_VERSION,
@@ -547,7 +561,7 @@ function canonicalPayloadContains(source: unknown, canonical: unknown): boolean 
 }
 
 function parseJson(raw: string | null): unknown {
-  if (raw === null || raw.length > 5_000_000) return null;
+  if (raw === null || raw.length > maxStorageLength) return null;
   try {
     return JSON.parse(raw) as unknown;
   } catch {
@@ -555,21 +569,12 @@ function parseJson(raw: string | null): unknown {
   }
 }
 
-export function loadPersistedToolkitState(storage: StorageLike): PersistedToolkitState {
-  let planLibraryPayload: unknown = null;
-  let preferencesPayload: unknown = null;
-  let workspacePayload: unknown = null;
-  let legacyLocale: unknown = null;
-  try {
-    planLibraryPayload = parseJson(storage.getItem(STORAGE_KEYS.planLibrary))
-      ?? parseJson(storage.getItem(STORAGE_KEYS.legacyPlanLibrary));
-    preferencesPayload = parseJson(storage.getItem(STORAGE_KEYS.preferences));
-    workspacePayload = parseJson(storage.getItem(STORAGE_KEYS.workspace));
-    legacyLocale = storage.getItem(STORAGE_KEYS.legacyLocale);
-  } catch {
-    // An unavailable storage implementation has the same safe result as an
-    // empty browser profile; callers can separately expose the storage error.
-  }
+function normalizeToolkitState(
+  workspacePayload: unknown,
+  planLibraryPayload: unknown,
+  preferencesPayload: unknown,
+  legacyLocale?: unknown,
+): PersistedToolkitState {
   const plans = normalizeSavedPlans(planLibraryPayload);
   const validPlanIds = new Set(plans.map(plan => plan.id));
   return {
@@ -579,17 +584,34 @@ export function loadPersistedToolkitState(storage: StorageLike): PersistedToolki
   };
 }
 
+export function loadPersistedToolkitState(storage: StorageLike): PersistedToolkitState {
+  const stored = storage.getItem(STORAGE_KEYS.snapshot);
+  if (stored !== null) {
+    const snapshot = parseJson(stored);
+    if (!isRecord(snapshot) || snapshot.schemaVersion !== workspaceStorageVersion
+      || !isRecord(snapshot.workspace) || !Array.isArray(snapshot.plans) || !isRecord(snapshot.preferences)) {
+      throw new Error("Invalid or unsupported workspace snapshot");
+    }
+    return normalizeToolkitState(snapshot.workspace, snapshot.plans, snapshot.preferences);
+  }
+
+  const preferences = parseJson(storage.getItem(STORAGE_KEYS.preferences));
+  return normalizeToolkitState(
+    parseJson(storage.getItem(STORAGE_KEYS.workspace)),
+    parseJson(storage.getItem(STORAGE_KEYS.planLibrary)) ?? parseJson(storage.getItem(STORAGE_KEYS.legacyPlanLibrary)),
+    isRecord(preferences) ? preferences : {
+      favoriteResourceIds: parseJson(storage.getItem(STORAGE_KEYS.legacyFavorites)),
+    },
+    storage.getItem(STORAGE_KEYS.legacyLocale),
+  );
+}
+
 export function savePersistedToolkitState(storage: StorageLike, state: PersistedToolkitState): boolean {
-  const plans = normalizeSavedPlans({ plans: state.plans });
-  const validPlanIds = new Set(plans.map(plan => plan.id));
-  const workspace = normalizeWorkspace(state.workspace, validPlanIds);
-  const preferences = normalizeAppPreferences(state.preferences, { validPlanIds });
   try {
-    storage.setItem(STORAGE_KEYS.workspace, JSON.stringify(workspace));
-    storage.setItem(STORAGE_KEYS.planLibrary, JSON.stringify(createSavedPlanLibrary(plans)));
-    storage.setItem(STORAGE_KEYS.preferences, JSON.stringify(preferences));
-    // Retain the current standalone locale key for downgrade compatibility.
-    storage.setItem(STORAGE_KEYS.legacyLocale, preferences.locale);
+    const normalized = normalizeToolkitState(state.workspace, state.plans, state.preferences);
+    const snapshot = JSON.stringify({ schemaVersion: workspaceStorageVersion, ...normalized });
+    if (snapshot.length > maxStorageLength) return false;
+    storage.setItem(STORAGE_KEYS.snapshot, snapshot);
     return true;
   } catch {
     return false;

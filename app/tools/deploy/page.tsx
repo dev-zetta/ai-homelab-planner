@@ -11,10 +11,14 @@ import { softwareOptions } from "../../planner-data";
 
 const copy = {
   en: {
+    checkpointWeights: "Pinned checkpoint weights",
+    availableGpu: "Usable GPU memory",
     eyebrow: "SAFE, COPY-ONLY OUTPUT", title: "Generate a deployment recipe.", intro: "Create a reviewed Docker CLI command and Compose file from the current draft. The toolkit never executes commands or asks for secrets.",
     inputs: "Recipe inputs", runtime: "Runtime", model: "Derived model", context: "Derived context", gpus: "Derived GPU count", tp: "Tensor parallelism", gguf: "Absolute GGUF path", ollama: "Ollama tag", lan: "Allow LAN access", localOnly: "Bound to 127.0.0.1 by default", lanWarning: "LAN mode binds to 0.0.0.0. Add authentication, firewall rules, and TLS before exposing it beyond a trusted network.", generate: "Generated output", command: "Docker CLI", compose: "Compose YAML", copy: "Copy", copied: "Copied", download: "Download Compose", unavailable: "A safe automatic recipe cannot be generated yet.", issues: "Resolve these items", warnings: "Warnings", prerequisites: "Prerequisites", endpoint: "Endpoint", image: "Container image", followUp: "Follow-up command", safety: "Commands are shown for review only. Values are validated before interpolation; no command is executed by this application.", planner: "Adjust current plan", publicOnly: "Public checkpoints only; gated model authentication is intentionally outside the generator.",
   },
   cs: {
+    checkpointWeights: "Váhy připnutého checkpointu",
+    availableGpu: "Použitelná paměť GPU",
     eyebrow: "BEZPEČNÝ VÝSTUP POUZE KE KOPÍROVÁNÍ", title: "Vytvořte recept nasazení.", intro: "Vytvořte kontrolovatelný Docker CLI příkaz a Compose soubor z aktuálního konceptu. Nástroj nikdy nespouští příkazy ani nepožaduje tajné údaje.",
     inputs: "Vstupy receptu", runtime: "Runtime", model: "Odvozený model", context: "Odvozený kontext", gpus: "Odvozený počet GPU", tp: "Tensorový paralelismus", gguf: "Absolutní cesta GGUF", ollama: "Ollama tag", lan: "Povolit přístup z LAN", localOnly: "Ve výchozím stavu pouze 127.0.0.1", lanWarning: "Režim LAN naslouchá na 0.0.0.0. Před přístupem mimo důvěryhodnou síť přidejte autentizaci, firewall a TLS.", generate: "Vytvořený výstup", command: "Docker CLI", compose: "Compose YAML", copy: "Kopírovat", copied: "Zkopírováno", download: "Stáhnout Compose", unavailable: "Bezpečný automatický recept zatím nelze vytvořit.", issues: "Vyřešte tyto položky", warnings: "Upozornění", prerequisites: "Požadavky", endpoint: "Adresa", image: "Kontejnerový obraz", followUp: "Následný příkaz", safety: "Příkazy jsou pouze ke kontrole. Hodnoty se před vložením ověřují a aplikace žádný příkaz nespouští.", planner: "Upravit aktuální plán", publicOnly: "Pouze veřejné checkpointy; autentizace uzavřených modelů je záměrně mimo generátor.",
   },
@@ -61,12 +65,16 @@ export default function DeployPage() {
           {draft.runtime === "llamaCpp" && <label><span>{t.gguf}</span><input value={draft.ggufPath} onChange={event => updateDraft({ ggufPath: event.target.value })} placeholder="/srv/models/model-q4.gguf" autoComplete="off" /></label>}
           {draft.runtime === "ollama" && <label><span>{t.ollama}</span><input value={draft.ollamaTag} onChange={event => updateDraft({ ollamaTag: event.target.value })} placeholder={selectedModel.ollamaTag ?? "model:variant"} autoComplete="off" /></label>}
           <label className="lanToggle"><input type="checkbox" checked={draft.bindHost === "0.0.0.0"} onChange={event => updateDraft({ bindHost: event.target.checked ? "0.0.0.0" : "127.0.0.1" })} /><span><b>{t.lan}</b><small>{draft.bindHost === "0.0.0.0" ? t.lanWarning : t.localOnly}</small></span></label>
-          <p className="panelNote">{t.publicOnly}</p>
+          {(draft.runtime === "vllm" || draft.runtime === "sglang") && <p className="panelNote">{t.publicOnly}</p>}
         </section>
 
         <section className="recipeOutput"><div className="sectionHeading"><div><span>02</span><h2>{t.generate}</h2></div></div>
           {!result.ok ? <div className="recipeUnavailable"><strong>{t.unavailable}</strong><h3>{t.issues}</h3><ul>{result.issues.map(issue => <li key={`${issue.field}-${issue.code}`}>{issue.message}</li>)}</ul></div> : <>
             <div className="recipeSummary"><span><small>{t.endpoint}</small><b>{result.recipe.endpoint}</b></span><span><small>{t.image}</small><b>{result.recipe.image}</b></span></div>
+            {result.recipe.checkpoint && <div className="recipeSummary">
+              <span><small>{t.checkpointWeights}</small><b>{result.recipe.checkpoint.weightsGiB.toFixed(1)} GiB · {result.recipe.checkpoint.precision}</b></span>
+              <span><small>{t.availableGpu}</small><b>{result.recipe.checkpoint.usableGpuGiB.toFixed(1)} GiB</b></span>
+            </div>}
             {result.warnings.length > 0 && <div className="recipeWarnings"><h3>{t.warnings}</h3><ul>{result.warnings.map(item => <li key={item.code}>{item.message}</li>)}</ul></div>}
             <div className="codePanel"><div><b>{t.command}</b><button type="button" onClick={() => copyText("cli", result.recipe.cli)}>{copied === "cli" ? t.copied : t.copy}</button></div><pre><code>{result.recipe.cli}</code></pre></div>
             <div className="codePanel"><div><b>{t.compose}</b><span><button type="button" onClick={() => copyText("compose", result.recipe.compose)}>{copied === "compose" ? t.copied : t.copy}</button><button type="button" onClick={() => void saveTextDocument({ suggestedName: "compose.ai-homelab.yml", contents: result.recipe.compose, mimeType: "application/yaml", extensions: ["yml", "yaml"] })}>{t.download}</button></span></div><pre><code>{result.recipe.compose}</code></pre></div>

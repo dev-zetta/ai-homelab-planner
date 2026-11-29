@@ -1,5 +1,7 @@
 import { gpuDatabase } from "../app/gpu-database";
 import { modelCatalogProfiles } from "../app/model-catalog-data";
+import { hostEnvironmentOptions } from "../app/planner-data";
+import checkpointData from "../data/hugging-face-checkpoints.json";
 import type {
   GpuVendor,
   Locale,
@@ -28,6 +30,12 @@ export interface DeploymentRecipe {
   modelId: string;
   modelName: string;
   modelReference: string;
+  checkpoint: {
+    revision: string;
+    precision: string;
+    weightsGiB: number;
+    usableGpuGiB: number;
+  } | null;
   bindHost: "127.0.0.1" | "0.0.0.0";
   port: number;
   endpoint: string;
@@ -68,24 +76,30 @@ interface RuntimeSpec {
 const recipeRuntimes: readonly RecipeRuntime[] = ["llamaCpp", "ollama", "vllm", "sglang"];
 const gpuById = new Map(gpuDatabase.map(gpu => [gpu.id, gpu]));
 const modelById = new Map(modelCatalogProfiles.map(model => [model.id, model]));
+const huggingFaceCheckpoints: Record<string, {
+  access: string;
+  revision?: string;
+  precision?: string;
+  tensorBytes?: number;
+} | undefined> = checkpointData.checkpoints;
 
 const runtimeImages: Record<RecipeRuntime, Partial<Record<GpuVendor, string>>> = {
   llamaCpp: {
-    NVIDIA: "ghcr.io/ggml-org/llama.cpp:server-cuda",
-    AMD: "ghcr.io/ggml-org/llama.cpp:server-rocm",
-    Intel: "ghcr.io/ggml-org/llama.cpp:server-intel",
+    NVIDIA: "ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:c4077ed0aa6ac77c36651245188580cd39e28a6389c538431c8bcb4008871396",
+    AMD: "ghcr.io/ggml-org/llama.cpp:server-rocm@sha256:64760465a2e7f33cffb8837094eca6c70424f4f0c96a61f74392344a2966e55c",
+    Intel: "ghcr.io/ggml-org/llama.cpp:server-intel@sha256:78622d2032a3dec86e5c186a2e0440cb34575e4f590c1b9ab8f780402c994576",
   },
   ollama: {
-    NVIDIA: "ollama/ollama:latest",
-    AMD: "ollama/ollama:rocm",
+    NVIDIA: "ollama/ollama:0.30.0@sha256:a5f42ba1af98f623a341f9f13140abce6b8ad2eacdc618338771aceb81b08668",
+    AMD: "ollama/ollama:0.30.0-rocm@sha256:a5fdf6615b746cb6d28dd65427d28a464c651220a00ca33b2141757dcc98aa33",
   },
   vllm: {
-    NVIDIA: "vllm/vllm-openai:latest",
-    AMD: "vllm/vllm-openai-rocm:latest",
-    Intel: "vllm/vllm-openai-xpu:latest",
+    NVIDIA: "vllm/vllm-openai:v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e",
+    AMD: "vllm/vllm-openai-rocm:v0.33.0@sha256:4fcd39b758b660c4e9c345c021e2ea8f0ccdb31e3c32507d676cc3005ae83fba",
+    Intel: "vllm/vllm-openai-xpu:v0.33.0@sha256:be3a9aea234be64ffc2816ac561c597e0f0b1f44a61a7f4912780e4d77450086",
   },
   sglang: {
-    NVIDIA: "lmsysorg/sglang:latest-runtime",
+    NVIDIA: "lmsysorg/sglang:latest-runtime@sha256:3ce6da3e5ea0fee2dac6a23b528cb294fedd31ca74a55a4511f709c5e01e8652",
   },
 };
 
@@ -320,7 +334,6 @@ function composeDocument(options: {
     "services:",
     `  ${spec.serviceName}:`,
     `    image: ${yamlScalar(spec.image)}`,
-    `    container_name: ${yamlScalar(spec.containerName)}`,
     "    restart: unless-stopped",
     "    ports:",
     `      - ${yamlScalar(`${options.bindHost}:${spec.port}:${spec.port}`)}`,
@@ -433,18 +446,22 @@ function huggingFaceRecipe(
   tensorParallel: number,
   contextTokens: number,
   huggingFaceId: string,
+  revision: string,
 ): Pick<DeploymentRecipe, "cli" | "compose" | "followUpCommands" | "modelReference"> {
   const command = runtime === "vllm"
     ? [
       "--model", huggingFaceId,
+      "--revision", revision,
       "--host", "0.0.0.0",
       "--port", String(spec.port),
       "--max-model-len", String(contextTokens),
       "--tensor-parallel-size", String(tensorParallel),
+      ...(vendor === "Intel" ? ["--gpu-memory-utilization", "0.85"] : []),
     ]
     : [
       "python3", "-m", "sglang.launch_server",
       "--model-path", huggingFaceId,
+      "--revision", revision,
       "--host", "0.0.0.0",
       "--port", String(spec.port),
       "--context-length", String(contextTokens),
@@ -601,7 +618,7 @@ export function generateDeploymentRecipe(
   }
 
   const selectedIds = Array.isArray(plan?.selected)
-    ? [...new Set(plan.selected.filter((id): id is string => typeof id === "string"))]
+    ? plan.selected.filter((id): id is string => typeof id === "string")
     : [];
   const unknownGpuIds = selectedIds.filter(id => !gpuById.has(id));
   if (unknownGpuIds.length > 0) {
@@ -687,15 +704,32 @@ export function generateDeploymentRecipe(
     }
   }
 
-  let huggingFaceId: string | null = null;
-  if (runtime === "vllm" || runtime === "sglang") {
-    if (model?.hfId && isSafeHuggingFaceId(model.hfId)) {
-      huggingFaceId = model.hfId;
-    } else if (model && model.architecture !== "MoA") {
-      issues.push(issue(selectedLocale, "modelId", "missing_hugging_face_id", {
-        en: "This model has no validated Hugging Face repository identifier for the selected runtime.",
-        cs: "Tento model nemá pro vybraný runtime ověřený identifikátor repozitáře Hugging Face.",
+  let checkpoint: DeploymentRecipe["checkpoint"] = null;
+  if ((runtime === "vllm" || runtime === "sglang") && model && model.architecture !== "MoA") {
+    const reference = huggingFaceCheckpoints[model.hfId];
+    if (reference?.access === "gated") {
+      issues.push(issue(selectedLocale, "modelId", "gated_checkpoint", {
+        en: "This Hugging Face checkpoint requires access approval. Set up authentication manually or choose a public checkpoint.",
+        cs: "Tento checkpoint na Hugging Face vyžaduje schválení přístupu. Nastavte ověření ručně nebo vyberte veřejný checkpoint.",
       }));
+    } else if (!isSafeHuggingFaceId(model.hfId) || reference?.access !== "public"
+      || !reference.revision || !reference.precision || !reference.tensorBytes) {
+      issues.push(issue(selectedLocale, "modelId", "unverified_checkpoint", {
+        en: "This checkpoint has no verified public revision and weight metadata. Choose a verified public checkpoint.",
+        cs: "Tento checkpoint nemá ověřenou veřejnou revizi a údaje o vahách. Vyberte ověřený veřejný checkpoint.",
+      }));
+    } else if (tensorParallel !== null && selectedGpus.length >= tensorParallel) {
+      const reserve = hostEnvironmentOptions.find(environment => environment.id === plan.hostEnvironmentId)?.reservedVramGb ?? 0;
+      const usableGpuGiB = selectedGpus.slice(0, tensorParallel)
+        .reduce((sum, gpu) => sum + Math.max(0, gpu.vram - reserve), 0);
+      const weightsGiB = reference.tensorBytes / (1024 ** 3);
+      checkpoint = { revision: reference.revision, precision: reference.precision, weightsGiB, usableGpuGiB };
+      if (weightsGiB > usableGpuGiB) {
+        issues.push(issue(selectedLocale, "gpuCount", "checkpoint_weights_exceed_gpu_memory", {
+          en: `The pinned checkpoint needs ${weightsGiB.toFixed(1)} GiB for stored weights alone. The planned GPUs provide ${usableGpuGiB.toFixed(1)} GiB after host reserves. Choose a smaller checkpoint or add usable GPU memory.`,
+          cs: `Připnutý checkpoint vyžaduje ${weightsGiB.toFixed(1)} GiB jen na uložené váhy. Plánované GPU mají po rezervě systému ${usableGpuGiB.toFixed(1)} GiB. Vyberte menší checkpoint nebo přidejte použitelnou paměť GPU.`,
+        }));
+      }
     }
   }
 
@@ -719,7 +753,7 @@ export function generateDeploymentRecipe(
     generated = llamaCppRecipe(spec, bindHost, vendor, gpuCount, contextTokens, ggufPath);
   } else if (runtime === "ollama" && ollamaTag) {
     generated = ollamaRecipe(spec, bindHost, vendor, gpuCount, contextTokens, ollamaTag);
-  } else if ((runtime === "vllm" || runtime === "sglang") && huggingFaceId) {
+  } else if ((runtime === "vllm" || runtime === "sglang") && checkpoint) {
     generated = huggingFaceRecipe(
       runtime,
       spec,
@@ -728,7 +762,8 @@ export function generateDeploymentRecipe(
       gpuCount,
       tensorParallel,
       contextTokens,
-      huggingFaceId,
+      model.hfId,
+      checkpoint.revision,
     );
   } else {
     // All missing references are reported above. This guard keeps the result total
@@ -757,14 +792,21 @@ export function generateDeploymentRecipe(
     ...(ollamaTag ? { ollamaTag } : {}),
   };
   const prerequisites = basePrerequisites(selectedLocale, vendor);
-  if (runtime === "vllm" || runtime === "sglang") {
-    prerequisites.push(notice(selectedLocale, "public_hugging_face_access", {
-      en: "Automatic recipes cover public model repositories only. Handle gated-model authentication manually outside this generator and verify the model license.",
-      cs: "Automatické recepty pokrývají pouze veřejné repozitáře modelů. Ověření pro uzavřené modely řešte ručně mimo tento generátor a zkontrolujte licenci.",
+  if (runtime === "vllm" && vendor === "Intel") {
+    prerequisites.push(notice(selectedLocale, "intel_xpu_memory_margin", {
+      en: "Intel vLLM starts with an 85% device memory budget. Adjust the memory utilization flag for measured free memory and the target context.",
+      cs: "vLLM pro Intel začíná s rozpočtem 85 % paměti zařízení. Upravte parametr využití paměti podle naměřené volné paměti a cílového kontextu.",
     }));
+  }
+  if (checkpoint) {
     warnings.push(notice(selectedLocale, "checkpoint_precision", {
-      en: "The Hugging Face checkpoint controls the deployed precision. The planner's generic quantization estimate is not automatically converted into a runtime quantization flag.",
-      cs: "Nasazenou přesnost určuje checkpoint na Hugging Face. Obecný odhad kvantizace z plánovače se automaticky nepřevádí na parametr runtime.",
+      en: "This recipe uses the pinned checkpoint’s precision. The weight estimate covers stored tensors. Verify memory for context, runtime buffers, and tensor parallelism on the deployment host.",
+      cs: "Tento recept používá přesnost připnutého checkpointu. Odhad vah zahrnuje uložené tenzory. Ověřte paměť pro kontext, buffery runtime a tensorový paralelismus na cílovém stroji.",
+    }));
+  } else {
+    warnings.push(notice(selectedLocale, "external_checkpoint_memory", {
+      en: "Confirm the exact GGUF file or registry tag and its memory requirements before starting the container.",
+      cs: "Před spuštěním kontejneru ověřte přesný soubor GGUF nebo tag registru a jeho paměťové požadavky.",
     }));
   }
 
@@ -778,6 +820,7 @@ export function generateDeploymentRecipe(
       modelId: model.id,
       modelName: model.name,
       modelReference: generated.modelReference,
+      checkpoint,
       bindHost,
       port: spec.port,
       endpoint: bindHost === "0.0.0.0"

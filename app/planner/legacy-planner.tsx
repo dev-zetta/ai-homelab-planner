@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { gpuDatabase, gpuDatabaseMeta, type Gpu } from "../gpu-database";
+import { gpuDatabase, gpuDatabaseMeta, gpuPriceSnapshotDate, type Gpu } from "../gpu-database";
 import { translations } from "../locales";
 import {
   currencies,
+  fallbackRateDate,
   hostEnvironmentOptions,
   modelProfiles,
   optimizationOptions,
@@ -29,13 +30,14 @@ const quantOptions = [
   { label: "FP16", bytes: 2 }
 ];
 
-const contextOptions = [4, 16, 32, 128, 256, 1024];
+const contextOptions = [4, 16, 32, 128, 256, 1024] as const;
 const gpuVramOptions = [0, 8, 12, 16, 24, 32, 48, 80];
 const workloadIds: Workload[] = ["llmInference", "training", "imageGeneration", "development"];
+const gpuById = new Map(gpuDatabase.map(gpu => [gpu.id, gpu]));
 
 export default function LegacyPlanner() {
   const toolkit = useToolkit();
-  const { locale, rates, rateDate, ratesAreLive, modelStats, modelStatsAreLive } = toolkit;
+  const { locale, rates, rateDate, liveRateCurrencies, modelStats } = toolkit;
   const gpus = gpuDatabase;
   const { selected, modelId, quant, contextK, softwareId, optimizationId, hostEnvironmentId, currency, hours, electricity, budget, workload, onlyFits } = toolkit.plan;
   const { gpuQuery, gpuVendor, gpuSegment, gpuMinVram } = toolkit.workspace.filters;
@@ -43,9 +45,8 @@ export default function LegacyPlanner() {
     toolkit.updatePlan(current => ({ ...current, [field]: typeof value === "function" ? (value as (current: PlanStateV2[K]) => PlanStateV2[K])(current[field]) : value }));
   };
   const setSelected = (value: string[] | ((current: string[]) => string[])) => updateField("selected", value);
-  const setModelId = (value: string) => updateField("modelId", value);
   const setQuant = (value: number) => updateField("quant", value as PlanStateV2["quant"]);
-  const setContextK = (value: number | ((current: number) => number)) => updateField("contextK", value as PlanStateV2["contextK"] | ((current: PlanStateV2["contextK"]) => PlanStateV2["contextK"]));
+  const setContextK = (value: PlanStateV2["contextK"]) => updateField("contextK", value);
   const setSoftwareId = (value: SoftwareId) => updateField("softwareId", value);
   const setOptimizationId = (value: OptimizationId) => updateField("optimizationId", value);
   const setHostEnvironmentId = (value: HostEnvironmentId) => updateField("hostEnvironmentId", value);
@@ -69,6 +70,8 @@ export default function LegacyPlanner() {
   const selectedHostEnvironment = hostEnvironmentOptions.find(environment => environment.id === hostEnvironmentId) ?? hostEnvironmentOptions[0];
   const selectedQuant = quantOptions.find(option => option.bytes === quant) ?? quantOptions[0];
   const currencyRate = rates[currency];
+  const rateIsLive = liveRateCurrencies.includes(currency);
+  const popularityIsLive = modelStats[selectedModel.popularityId] !== undefined;
   const money = useMemo(() => new Intl.NumberFormat(locale === "en" ? "en-US" : "cs-CZ", { style: "currency", currency, maximumFractionDigits: currency === "CZK" ? 0 : 2 }), [locale, currency]);
   const num = useMemo(() => new Intl.NumberFormat(locale === "en" ? "en-CZ" : "cs-CZ", { maximumFractionDigits: 1 }), [locale]);
   const compactNum = useMemo(() => new Intl.NumberFormat(locale === "en" ? "en" : "cs", { notation: "compact", maximumFractionDigits: 1 }), [locale]);
@@ -79,7 +82,12 @@ export default function LegacyPlanner() {
   const modelWeightVram = selectedModel.params * selectedQuant.bytes * 1.08;
   const kvCacheVram = selectedModel.kvCacheGbPer1kTokens * contextK * selectedOptimization.kvCacheMultiplier;
   const requiredVram = modelWeightVram + kvCacheVram;
-  const selectedGpus = gpus.filter(g => selected.includes(g.id));
+  const selectedGpus = selected.flatMap(id => {
+    const gpu = gpuById.get(id);
+    return gpu ? [gpu] : [];
+  });
+  const selectedQuantities = new Map<Gpu, number>();
+  for (const gpu of selectedGpus) selectedQuantities.set(gpu, (selectedQuantities.get(gpu) ?? 0) + 1);
   const usableVramFor = (gpu: Gpu) => Math.max(0, gpu.vram - selectedHostEnvironment.reservedVramGb);
   const maxScore = Math.max(...gpus.map(g => g.score));
   const sharedMetrics = toolkit.metrics;
@@ -131,25 +139,37 @@ export default function LegacyPlanner() {
   };
 
   const recommendation = useMemo(() => {
+    if (sharedMetrics.unknownPriceCount > 0) return null;
+    const remainingBudget = budget - sharedMetrics.purchaseCzk;
     const candidates = gpus
       .filter(g => g.price !== null
-        && g.price <= budget
+        && g.price <= remainingBudget
         && selectedSoftware.vendorCompatibility[g.vendor] !== "unsupported"
         && (!onlyFits || usableVramFor(g) >= requiredVram))
       .map(g => ({ ...g, utility: (g.score * 0.55 + usableVramFor(g) * 1.8 + 12000 / estimatedGpuWatts(g, workload, selectedSoftware.powerMultiplier, selectedModel.activeParams, contextK)) / Math.max((g.price ?? budget) / 10000, 0.5) }))
       .sort((a, b) => b.utility - a.utility);
     return candidates[0] ?? null;
-  }, [gpus, budget, onlyFits, requiredVram, selectedSoftware, selectedModel.activeParams, contextK, workload, selectedHostEnvironment]);
+  }, [gpus, budget, onlyFits, requiredVram, selectedSoftware, selectedModel.activeParams, contextK, workload, selectedHostEnvironment, sharedMetrics.purchaseCzk, sharedMetrics.unknownPriceCount]);
+
+  const addGpu = (id: string) => setSelected(current => [...current, id]);
+  const removeGpu = (id: string) => setSelected(current => {
+    const index = current.lastIndexOf(id);
+    return index < 0 ? current : current.filter((_, position) => position !== index);
+  });
 
   const toggleGpu = (id: string) => {
-    setSelected(curr => curr.includes(id) ? curr.filter(x => x !== id) : [...curr, id]);
+    if (selected.includes(id)) removeGpu(id);
+    else addGpu(id);
   };
 
   const changeModel = (id: string) => {
     const nextModel = modelProfiles.find(model => model.id === id);
     if (!nextModel) return;
-    setModelId(id);
-    setContextK(current => Math.min(current, nextModel.maxContextK));
+    toolkit.updatePlan(current => ({
+      ...current,
+      modelId: id,
+      contextK: Math.min(current.contextK, nextModel.maxContextK) as PlanStateV2["contextK"],
+    }));
   };
 
   return (
@@ -172,14 +192,14 @@ export default function LegacyPlanner() {
           <div className="controlsBody">
             <div className="controlHeader"><span>01</span><h2>{t.computeGoal}</h2></div>
             <label>{t.workload}<select value={workload} onChange={e => setWorkload(e.target.value as Workload)}>{workloadIds.map(id => <option key={id} value={id}>{t.workloadOptions[id]}</option>)}</select></label>
-            <label>{t.currency}<select value={currency} onChange={e => setCurrency(e.target.value as Currency)}>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select><small className="feedMeta"><i className={ratesAreLive ? "live" : "snapshot"} />{ratesAreLive ? t.exchangeRateLive : t.exchangeRateFallback} · {rateDate}</small></label>
+            <label>{t.currency}<select value={currency} onChange={e => setCurrency(e.target.value as Currency)}>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select><small className="feedMeta"><i className={rateIsLive ? "live" : "snapshot"} />{currency === "CZK" ? t.exchangeBase : rateIsLive ? `${t.exchangeRateLive} · ${rateDate}` : `${t.exchangeRateFallback} · ${fallbackRateDate}`}</small></label>
             <label>{t.llmModel}<select value={modelId} onChange={e => changeModel(e.target.value)}>{rankedModels.map(model => <option key={model.id} value={model.id}>{model.name} · {model.architecture}{model.preset ? ` · ${t.compositePreset}` : ` · ${compactNum.format(popularityFor(model.popularityId, model.downloads))}`}</option>)}</select><small className="fieldHelp">{t.popularRecentModels}</small></label>
             <div className="selectorMeta">
               <div><span>{selectedModel.architecture}</span><span>{selectedModel.params}B {t.totalParameters}</span>{selectedModel.activeParams < selectedModel.params && <span>{selectedModel.activeParams}B {t.activeParameters}</span>}</div>
               <p>{selectedModel.summary[locale]}</p>
               {selectedModel.preset
                 ? <small><i className="snapshot" />{t.compositePresetHelp}</small>
-                : <small><i className={modelStatsAreLive ? "live" : "snapshot"} />{modelStatsAreLive ? t.popularityLive : t.popularitySnapshot} · {compactNum.format(popularityFor(selectedModel.popularityId, selectedModel.downloads))} {t.monthlyDownloads}</small>}
+                : <small><i className={popularityIsLive ? "live" : "snapshot"} />{popularityIsLive ? t.popularityLive : t.popularitySnapshot} · {compactNum.format(popularityFor(selectedModel.popularityId, selectedModel.downloads))} {t.monthlyDownloads}</small>}
               <small>{t.released} {shortDate.format(new Date(`${selectedModel.released}T00:00:00Z`))}</small>
               <a href={selectedModel.source ?? `https://huggingface.co/${selectedModel.hfId}`} target="_blank" rel="noreferrer">{selectedModel.preset ? t.viewArchitecture : t.viewModel} ↗</a>
             </div>
@@ -213,6 +233,14 @@ export default function LegacyPlanner() {
 
           <div className="card comparisonCard">
             <div className="cardTitle"><div><span>02</span><h2>{t.gpuLab}</h2></div><p>{t.gpuLabHelp}</p></div>
+            {selectedQuantities.size > 0 && <ul className="gpuQuantities" aria-label={t.selectedGpuPool}>
+              {Array.from(selectedQuantities, ([gpu, count]) => <li key={gpu.id}>
+                <span>{gpu.name}</span>
+                <button type="button" className="secondary" aria-label={t.removeOneGpu(gpu.name)} onClick={() => removeGpu(gpu.id)}>−</button>
+                <output>{count}</output>
+                <button type="button" className="secondary" aria-label={t.addOneGpu(gpu.name)} onClick={() => addGpu(gpu.id)}>+</button>
+              </li>)}
+            </ul>}
             <div className="gpuFilters">
               <label className="gpuSearch"><span>{t.searchGpus}</span><input type="search" value={gpuQuery} placeholder={t.searchGpusPlaceholder} onChange={e => { setGpuQuery(e.target.value); setGpuResultLimit(40); }} /></label>
               <label><span>{t.vendor}</span><select value={gpuVendor} onChange={e => { setGpuVendor(e.target.value as GpuVendorFilter); setGpuResultLimit(40); }}><option value="all">{t.allVendors}</option><option value="NVIDIA">NVIDIA</option><option value="AMD">AMD</option><option value="Intel">Intel</option></select></label>
@@ -233,13 +261,13 @@ export default function LegacyPlanner() {
                   <span className="score"><i><u style={{ width: `${gpu.score / maxScore * 100}%` }} /></i><b>{gpu.score}</b></span>
                   <span className="gpuPower"><b>≈ {estimatedWatts} W</b><small>{t.maxPower} {gpu.maxWatts} W</small></span>
                   <span>{gpu.price === null ? t.priceUnknown : formatMoney(gpu.price)}</span>
-                  <span className="check">{active ? "✓" : "+"}</span>
+                  <span className="check">{active ? selectedQuantities.get(gpu) : "+"}</span>
                 </button>;
               })}
               {filteredGpus.length === 0 && <div className="gpuEmpty">{t.noGpuResults}</div>}
             </div>
             {visibleGpus.length < filteredGpus.length && <button className="gpuShowMore" onClick={() => setGpuResultLimit(limit => limit + 40)}>{t.showMoreGpus(filteredGpus.length - visibleGpus.length)}</button>}
-            <p className="dataNote">{t.powerMethodNote} {t.dataNote} <a href={gpuDatabaseMeta.url} target="_blank" rel="noreferrer">{t.gpuDatabaseSource} ↗</a></p>
+            <p className="dataNote">{t.powerMethodNote} {t.dataNote} {t.gpuPriceSnapshot} · {gpuPriceSnapshotDate}. <a href={gpuDatabaseMeta.url} target="_blank" rel="noreferrer">{t.gpuDatabaseSource} ↗</a></p>
           </div>
         </div>
       </section>
@@ -251,14 +279,23 @@ export default function LegacyPlanner() {
             <div className="node primaryNode"><span>{t.controllerNode}</span><b>Proxmox + Apps VM</b><small>{t.controllerDetails}</small></div>
             <div className="connector"><i /><i /><i /></div>
             <div className="workerGrid">
-              {selectedGpus.slice(0, 3).map((g, i) => <div className="node" key={g.id}><span>WORKER {String(i + 1).padStart(2, "0")}</span><b>{g.name}</b><small>{num.format(usableVramFor(g))}/{g.vram} GB {t.usable} · ≈ {estimatedGpuWatts(g, workload, selectedSoftware.powerMultiplier, selectedModel.activeParams, contextK)} W ({t.maxPower.toLowerCase()} {g.maxWatts} W) · {g.vendor}</small></div>)}
+              {selectedGpus.slice(0, 3).map((g, i) => <div className="node" key={`${g.id}-${i}`}><span>WORKER {String(i + 1).padStart(2, "0")}</span><b>{g.name}</b><small>{num.format(usableVramFor(g))}/{g.vram} GB {t.usable} · ≈ {estimatedGpuWatts(g, workload, selectedSoftware.powerMultiplier, selectedModel.activeParams, contextK)} W ({t.maxPower.toLowerCase()} {g.maxWatts} W) · {g.vendor}</small></div>)}
               {selectedGpus.length === 0 && <div className="emptyNode">{t.selectOneGpu}</div>}
             </div>
             {selectedGpus.length > 3 && <p className="moreNodes">{t.moreNodes(selectedGpus.length - 3)}</p>}
           </div>
           <aside className="recommendation">
             <span className="recLabel">{t.bestNextStep}</span>
-            {recommendation ? <><h3>{recommendation.name}</h3><p>{recommendation.note[locale]}. {t.recommendationReason}</p><div className="recStats"><span><small>{t.usableVramLabel}</small><b>{num.format(usableVramFor(recommendation))}/{recommendation.vram} GB</b></span><span><small>{t.estimatedPower}</small><b>≈ {estimatedGpuWatts(recommendation, workload, selectedSoftware.powerMultiplier, selectedModel.activeParams, contextK)} W</b></span><span><small>{t.estimatedPrice}</small><b>{recommendation.price === null ? t.priceUnknown : formatMoney(recommendation.price)}</b></span></div><button className="primary wide" onClick={() => !selected.includes(recommendation.id) && setSelected([...selected, recommendation.id])}>{selected.includes(recommendation.id) ? t.alreadyInPlan : t.addToPlan}</button></> : <><h3>{t.expandBudgetTitle}</h3><p>{t.noCandidate}</p></>}
+            {recommendation ? <>
+              <h3>{recommendation.name}</h3>
+              <p>{recommendation.note[locale]}. {t.recommendationReason}</p>
+              <div className="recStats">
+                <span><small>{t.usableVramLabel}</small><b>{num.format(usableVramFor(recommendation))}/{recommendation.vram} GB</b></span>
+                <span><small>{t.estimatedPower}</small><b>≈ {estimatedGpuWatts(recommendation, workload, selectedSoftware.powerMultiplier, selectedModel.activeParams, contextK)} W</b></span>
+                <span><small>{t.estimatedPrice}</small><b>{recommendation.price === null ? t.priceUnknown : formatMoney(recommendation.price)}</b></span>
+              </div>
+              <button className="primary wide" onClick={() => addGpu(recommendation.id)}>{t.addToPlan}</button>
+            </> : <p>{sharedMetrics.unknownPriceCount > 0 ? t.unknownUpgradeBudget : t.noCandidate}</p>}
           </aside>
         </div>
       </section>

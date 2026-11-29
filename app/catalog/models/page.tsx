@@ -14,18 +14,20 @@ const copy = {
     search: "Search", architecture: "Architecture", size: "Minimum parameters", context: "Minimum context", release: "Released since", modality: "Modality", license: "License", maxMemory: "Maximum Q4 requirement", sort: "Sort", all: "All",
     popularity: "Popularity", newest: "Newest", parameters: "Parameters", pool: "Current usable GPU pool", noGpu: "No GPUs selected", fits: "fits", noFit: "does not fit", weight: "weights", kv: "context", use: "Use in planner", modelCard: "Model card / source", deployment: "Deployment note", useCases: "Use cases", ollama: "Ollama tag", results: "models", noResults: "No models match these filters.", snapshot: "Bundled popularity", live: "Live Hugging Face metadata",
     text: "Text", image: "Image", active: "active", contextLabel: "Context",
+    partial: "Live and bundled popularity",
   },
   cs: {
     eyebrow: "KURÁTOROVANÝ PRŮZKUMNÍK MODELŮ", title: "Přiřaďte modely k paměti.", intro: "Prozkoumejte nové široce používané checkpointy a složené MoA presety. Odhady zahrnují váhy i aktuální kontext.",
     search: "Hledat", architecture: "Architektura", size: "Minimum parametrů", context: "Minimální kontext", release: "Vydáno od", modality: "Modalita", license: "Licence", maxMemory: "Maximum Q4 požadavku", sort: "Řazení", all: "Vše",
     popularity: "Popularita", newest: "Nejnovější", parameters: "Parametry", pool: "Aktuální použitelná GPU paměť", noGpu: "Není vybrána GPU", fits: "vejde se", noFit: "nevejde se", weight: "váhy", kv: "kontext", use: "Použít v plánovači", modelCard: "Karta modelu / zdroj", deployment: "Poznámka k nasazení", useCases: "Použití", ollama: "Ollama tag", results: "modelů", noResults: "Filtrům neodpovídá žádný model.", snapshot: "Přibalená popularita", live: "Živá metadata Hugging Face",
     text: "Text", image: "Obraz", active: "aktivních", contextLabel: "Kontext",
+    partial: "Živá i přibalená popularita",
   },
 };
 
 export default function ModelCatalogPage() {
   const router = useRouter();
-  const { locale, plan, preferences, updatePreferences, updatePlan, modelStats, modelStatsAreLive } = useToolkit();
+  const { locale, plan, preferences, updatePreferences, updatePlan, modelStats, modelStatsStatus } = useToolkit();
   const t = copy[locale];
   const filters = preferences.modelCatalogFilters;
   const host = hostEnvironmentOptions.find(item => item.id === plan.hostEnvironmentId) ?? hostEnvironmentOptions[0];
@@ -78,7 +80,7 @@ export default function ModelCatalogPage() {
         <label><span>{t.maxMemory} (GB)</span><input type="number" min="1" value={filters.maxRequiredVramGb ?? ""} placeholder="—" onChange={event => updateFilters({ maxRequiredVramGb: event.target.value ? Number(event.target.value) : null })} /></label>
         <label><span>{t.sort}</span><select value={filters.sort} onChange={event => updateFilters({ sort: event.target.value as ModelCatalogFiltersV1["sort"] })}><option value="popularity">{t.popularity}</option><option value="release">{t.newest}</option><option value="parameters">{t.parameters}</option></select></label>
       </section>
-      <div className="catalogMeta"><b>{filtered.length}</b> {t.results}<span>{modelStatsAreLive ? t.live : t.snapshot}</span></div>
+      <div className="catalogMeta"><b>{filtered.length}</b> {t.results}<span>{modelStatsStatus === "fallback" ? t.snapshot : t[modelStatsStatus]}</span></div>
       {filtered.length ? <section className="modelGrid">{filtered.map(model => <article className="modelCard" key={model.id}><div className="modelCardTop"><div><span>{model.architecture}</span>{model.modalities.map(modality => <span key={modality}>{t[modality]}</span>)}</div><time>{model.released}</time></div><h2>{model.name}</h2><p>{model.summary[locale]}</p><div className="modelStats"><span><small>{t.parameters}</small><b>{model.params}B</b>{model.activeParams < model.params && <em>{model.activeParams}B {t.active}</em>}</span><span><small>{t.contextLabel}</small><b>{model.maxContextK === 1024 ? "1M" : `${model.maxContextK}K`}</b></span><span><small>{t.popularity}</small><b>{model.preset ? "—" : new Intl.NumberFormat(locale, { notation: "compact" }).format(popularity(model))}</b></span></div><div className="memoryMatrix">{quantizationProfiles.map(quant => {
           const memory = memoryFor(model, quant.bytesPerParameter);
           const fits = poolVram > 0 && memory.total <= poolVram;

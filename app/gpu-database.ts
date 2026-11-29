@@ -28,6 +28,7 @@ export type Gpu = {
 };
 
 export const gpuDatabaseMeta = gpuCatalog.upstream;
+export const gpuPriceSnapshotDate = gpuCatalog.priceEstimatesReviewedAt;
 
 export const gpuDatabase: Gpu[] = gpuCatalog.gpus.map(gpu => ({
   id: gpu.id,

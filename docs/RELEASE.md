@@ -1,0 +1,76 @@
+# AI Homelab Toolkit release runbook
+
+## Prepare the candidate
+
+Record the Git repository, candidate SHA, version tag, release destination, and previous hosted deployment and source SHA. Use the exact candidate for all checks. A deployment from a different SHA is evidence for rollback only after its version and behavior are confirmed.
+
+Run these checks with Node.js 22.12 or a newer supported LTS release:
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run test:browser
+npm run build
+npm run test:browser:worker
+npm run desktop:web:build
+npm run test:browser:desktop
+cargo check --locked --manifest-path src-tauri/Cargo.toml
+```
+
+Record the results and keep the built Worker and static frontend with the candidate SHA. The third-party GPU data notice is available at `/licenses/rightnow-gpu-database.txt` and ships as a desktop installer resource.
+
+## Hosted web release
+
+1. Choose the maintainer-authorized staging Worker or restricted Sites destination. For Cloudflare, use an Access-protected preview or staging hostname, or disable preview URLs and deploy only to an existing protected staging Worker.
+2. Upload the already-tested Worker artifact. With Wrangler, use `npm exec -- wrangler versions upload --config dist/server/wrangler.json` to create a version without immediately sending it production traffic. When using a separate staging Worker, pass its configured Worker name and record the version ID. For Sites, save the exact candidate SHA and archive to the selected project, then deploy with the staging project's audience.
+3. Verify the restricted candidate from a new browser profile. Exercise all eight routes, planner entry and reload, Czech switching, backup export and import, and the bundled data notice. Playwright accepts a URL through `AI_HOMELAB_BROWSER_URL` and an authorized test session through `AI_HOMELAB_BROWSER_STORAGE_STATE`. Save that session to a temporary file outside the checkout before creating any toolkit plans. Browser contexts start independently, and tracing is disabled for authenticated runs.
+4. Rehearse rollback in the restricted environment. Record the candidate and prior staging versions, restore the prior version, and confirm a previously exported backup is readable. Redeploy the candidate and repeat the smoke check. Record the version intended for production rollback before widening access.
+5. Promote the verified candidate and confirm the same SHA or deployed version is serving. For a Cloudflare Worker, inspect `wrangler deployments status` after promotion and use `wrangler rollback <known-version-id>` if reverting. For Sites, redeploy the recorded prior saved version with its established audience. Workspaces remain local to their browser origin, so an origin change requires a JSON backup transfer.
+
+## Inference acceptance
+
+Use a Linux host with the matching GPU and vendor container runtime. Select an actual GPU and a small compatible checkpoint in the planner. For llama.cpp, supply the absolute path to a supported GGUF file. For Ollama, use the exact public registry tag. For vLLM or SGLang, use a public pinned checkpoint such as Qwen3 4B when its weight and runtime requirements fit the host.
+
+Save the generated Compose file in a fresh test directory as `compose.yaml`, leave the host binding at loopback, and use a fresh Compose project name. Check the configuration, start the service, and use the generated model-pull command for Ollama when needed:
+
+```bash
+docker compose --project-name homelab-rc config --quiet
+docker compose --project-name homelab-rc up -d
+docker compose --project-name homelab-rc ps
+```
+
+Send one local text-generation request. llama.cpp, vLLM, and SGLang expose `/v1/chat/completions` on their generated endpoint. Ollama exposes `/api/generate`. Record the candidate SHA, image digest, GPU and driver, checkpoint and revision, and an HTTP success with a nonempty response. Record failures explicitly, including a health check failure or a startup issue before inference. Stop the test project when finished.
+
+| Template | Verified locally | Pending hardware |
+| --- | --- | --- |
+| llama.cpp | Intel SYCL | NVIDIA CUDA, AMD ROCm |
+| Ollama | | NVIDIA CUDA, AMD ROCm |
+| vLLM | Intel XPU | NVIDIA CUDA, AMD ROCm |
+| SGLang | | NVIDIA CUDA |
+
+A successful test requires a real inference for each advertised combination. CI currently verifies generated output and browser interactions. Manifest availability and Compose parsing establish different parts of the deployment path.
+
+On November 29, 2026, both Intel recipes returned a completed chat response on an Arc B580 with the Linux `xe` driver. The llama.cpp SYCL recipe used the Qwen3 4B Instruct 2507 Q4_K_M GGUF with SHA-256 `85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9` and assigned model layers to SYCL. The vLLM XPU recipe used the catalog's BF16 checkpoint revision `cdbee75f17c01a7cc42f958dc650907174af0554` at 4,000 context tokens. The image's default GPU memory allocation exceeded the reported free memory on this host. The recipe's 85% allocation allowed the server to start and complete inference.
+
+## Desktop distribution
+
+The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds.
+
+Configure the appropriate GitHub Actions secrets before requesting a signed candidate:
+
+| Target | Secrets |
+| --- | --- |
+| Windows Authenticode | `WINDOWS_CERTIFICATE` (base64 PKCS#12) and `WINDOWS_CERTIFICATE_PASSWORD` |
+| Developer ID and Apple notarization | `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), and `APPLE_TEAM_ID` |
+| Release checksum signature | `RELEASE_GPG_KEY` (armored private signing key) and `RELEASE_GPG_PASSPHRASE` |
+
+Provide the checksum signing public key and its fingerprint through the chosen release channel. Verify the signature and file digests. Complete the [desktop acceptance checks](DESKTOP.md#desktop-acceptance-checklist) from the signed draft on each platform, including offline startup, native backup and restore, persistence on relaunch, and install behavior. Record which artifacts and operating systems passed. Publish the verified draft after that acceptance. Declare the application's own distribution terms before distributing its source.
+
+## Local verification on November 29, 2026
+
+The 1.1.0 release changes passed TypeScript checking, 29 Vitest tests, and seven Chromium workflows against the development server, local production Worker, and exported desktop frontend. Both GitHub Actions workflows passed actionlint. All nine generated recipes passed Docker Compose configuration validation. The Worker passed a Wrangler deployment dry run and the Sites packager produced a candidate archive. The browser suite also passed when the local Worker was placed behind a cookie-protected test proxy.
+
+The unsigned Linux x64 Debian and AppImage release packages both launched with networking disabled. The extracted Debian package also passed native planner navigation, locale persistence across quit and relaunch, and a JSON backup export and restore through the native file dialogs. Both Linux packages carry the bundled GPU data notice. Their SHA-256 manifest passed a signing and verification exercise with a temporary key.
+
+Hosted candidate deployment and rollback, seven inference combinations, and the signed desktop matrix still require their target environments. Complete those checks from the tagged candidate before recording public release acceptance.

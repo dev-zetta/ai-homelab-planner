@@ -166,7 +166,7 @@ export function calculatePlanMetrics(
   const optimization = catalogEntry(catalog.optimizations, plan.optimizationId, "optimization");
   const hostEnvironment = catalogEntry(catalog.hostEnvironments, plan.hostEnvironmentId, "host environment");
   const gpuById = new Map(catalog.gpus.map(gpu => [gpu.id, gpu]));
-  const selectedGpus = [...new Set(plan.selected)].flatMap(id => {
+  const selectedGpus = plan.selected.flatMap(id => {
     const gpu = gpuById.get(id);
     return gpu ? [gpu] : [];
   });

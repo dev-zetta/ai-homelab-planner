@@ -37,7 +37,7 @@ See the [feature and data guide](docs/FEATURES.md) for calculations, compatibili
 
 ### Prerequisites
 
-- Node.js 22 or newer
+- Node.js 22.12 or a newer supported LTS release
 - npm
 
 Install the locked dependencies:
@@ -61,13 +61,14 @@ npm run typecheck
 npm test
 npm run test:browser
 npm run build
+npm run test:browser:worker
 ```
 
-`npm test` runs the Vitest unit and component suite. `npm run test:browser` starts the application and runs the Playwright smoke tests; install its Chromium browser once with `npx playwright install chromium` if it is not already available. `npm run build` creates the Vinext production build used by Cloudflare.
+`npm test` runs the Vitest unit and component suite. The Playwright suite runs against the development server, the built Cloudflare Worker, or the exported desktop frontend. Install Chromium with `npm exec -- playwright install chromium` if needed. `npm run build` produces the Worker that `npm run test:browser:worker` exercises through local Wrangler.
 
 ### Deploy to Cloudflare Workers
 
-The Worker entry point and static assets are configured in `wrangler.jsonc`.
+The Worker entry point and static assets are configured in `wrangler.jsonc`. Use the [release runbook](docs/RELEASE.md) to verify a restricted candidate and record its rollback version before public deployment.
 
 ```bash
 npx wrangler login
@@ -138,3 +139,4 @@ worker/                 Cloudflare Worker entry point
 
 - [Feature, calculation, storage, and data guide](docs/FEATURES.md)
 - [Tauri desktop development and distribution guide](docs/DESKTOP.md)
+- [Release runbook](docs/RELEASE.md)

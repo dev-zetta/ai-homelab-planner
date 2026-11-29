@@ -12,10 +12,6 @@ const routes = [
   ["/resources", /Build a better local-AI stack|Sestavte lepší lokální AI stack/],
 ] as const;
 
-test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
-});
-
 test("every static route loads inside the shared shell with offline fallbacks", async ({ page, context }) => {
   await context.route("https://api.frankfurter.dev/**", route => route.abort());
   await context.route("https://huggingface.co/api/**", route => route.abort());
@@ -27,6 +23,31 @@ test("every static route loads inside the shared shell with offline fallbacks", 
   }
   await page.goto("/");
   await expect(page.getByText(/Bundled fallback|Přibalená záloha/).first()).toBeVisible();
+  const notice = await page.request.get("/licenses/rightnow-gpu-database.txt");
+  expect(notice.ok()).toBe(true);
+  expect(await notice.text()).toContain("Copyright 2026 RightNow AI");
+});
+
+test("persisted controls wait for workspace hydration on a slow first load", async ({ page, context }) => {
+  let resumeScripts = () => {};
+  const blockedScripts = new Promise<void>(resolve => { resumeScripts = resolve; });
+  await context.route(/\/(?:_next\/static|assets)\/.*\.js(?:\?|$)/, async route => {
+    await blockedScripts;
+    await route.continue();
+  });
+  try {
+    await page.goto("/catalog/gpus", { waitUntil: "commit" });
+    await expect(page.locator(".appContent")).toHaveAttribute("inert", "");
+    await expect(page.getByRole("button", { name: "Data" })).toBeDisabled();
+  } finally {
+    resumeScripts();
+  }
+  const search = page.getByPlaceholder("RTX 3090, RDNA, HBM…");
+  await expect(page.locator(".appContent")).toHaveAttribute("aria-busy", "false");
+  await search.fill("RTX 3090");
+  await expect(page.locator(".catalogCard")).toHaveCount(2);
+  await page.reload();
+  await expect(search).toHaveValue("RTX 3090");
 });
 
 test("planner settings, named plans, comparison selection, and locale survive navigation and reload", async ({ page, context }) => {
@@ -39,6 +60,12 @@ test("planner settings, named plans, comparison selection, and locale survive na
   await expect(page.locator(".appHeader .autoSaveBadge")).toContainText("All changes saved");
   await page.reload();
   await expect(modelSelect).toHaveValue("qwen3-32b");
+
+  await page.getByRole("button", { name: "Add one GeForce RTX 3090", exact: true }).click();
+  const rtxQuantity = page.getByRole("list", { name: "Selected GPU quantities" }).getByRole("status");
+  await expect(rtxQuantity).toHaveText("2");
+  await page.reload();
+  await expect(rtxQuantity).toHaveText("2");
 
   await page.getByRole("button", { name: /^Plans/ }).click();
   await page.getByRole("button", { name: /Save draft/ }).click();

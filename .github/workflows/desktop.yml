@@ -2,6 +2,11 @@ name: Desktop bundles
 
 on:
   workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Sign installers and attach them to a draft release for this version tag
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -68,17 +73,116 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build unsigned desktop bundles
-        uses: tauri-apps/tauri-action@v1
+      - name: Check candidate version tag
+        if: inputs.release_candidate
+        shell: bash
+        run: |
+          node -e 'const {version} = require("./package.json"); if (process.env.GITHUB_REF !== "refs/tags/v" + version) throw new Error("Run the signed candidate from the matching version tag.");'
+
+      - name: Import Windows signing certificate
+        if: inputs.release_candidate && runner.os == 'Windows'
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --no-sign
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP "signing.pfx"
+          try {
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+            $certificate = Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\CurrentUser\My -Password $password |
+              Where-Object HasPrivateKey | Select-Object -First 1
+            if (-not $certificate) { throw "No signing certificate with a private key was imported." }
+            $config = Join-Path $env:RUNNER_TEMP "tauri-signing.json"
+            @{ bundle = @{ windows = @{
+              certificateThumbprint = $certificate.Thumbprint
+              digestAlgorithm = "sha256"
+              timestampUrl = "http://timestamp.digicert.com"
+              tsp = $true
+            } } } | ConvertTo-Json -Depth 4 | Set-Content -Path $config -Encoding utf8NoBOM
+            "TAURI_SIGNING_CONFIG=$config" >> $env:GITHUB_ENV
+          } finally {
+            if (Test-Path $file) { Remove-Item $file -Force }
+          }
+
+      - name: Build unsigned desktop bundles
+        if: '!inputs.release_candidate'
+        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --no-sign -- --locked
+
+      - name: Build and sign Windows installer
+        if: inputs.release_candidate && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --config "$env:TAURI_SIGNING_CONFIG" -- --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = Get-ChildItem src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          if ($installer.Count -ne 1 -or (Get-AuthenticodeSignature $installer.FullName).Status -ne "Valid") {
+            throw "Expected one installer with a valid Authenticode signature."
+          }
+
+      - name: Build, sign, and notarize macOS packages
+        if: inputs.release_candidate && runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
+          codesign --verify --deep --strict src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
+          xcrun stapler validate src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
+          hdiutil verify src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+
+      - name: Build Linux installers
+        if: inputs.release_candidate && runner.os == 'Linux'
+        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
+
+      - name: Stage installers with target-specific names
+        run: node scripts/stage-desktop-artifacts.mjs ${{ matrix.target }}
 
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ai-homelab-planner-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/**/*
+          path: desktop-artifacts/
           if-no-files-found: error
           retention-days: 14
+
+  draft-release:
+    if: inputs.release_candidate
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the installer matrix
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ai-homelab-planner-*
+          merge-multiple: true
+          path: desktop-artifacts
+
+      - name: Generate and sign checksums
+        env:
+          RELEASE_GPG_KEY: ${{ secrets.RELEASE_GPG_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$RELEASE_GPG_KEY" | gpg --batch --import
+          cd desktop-artifacts
+          find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          printf '%s\n' "$RELEASE_GPG_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign SHA256SUMS
+          gpg --verify SHA256SUMS.asc SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes desktop-artifacts/*
