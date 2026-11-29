@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { chromium, expect } from "@playwright/test";
 
@@ -13,6 +14,7 @@ if (process.platform !== "win32" || !application) {
 
 const run = promisify(execFile);
 const profile = await mkdtemp(join(tmpdir(), "ai-homelab-webview-"));
+const fileDialog = fileURLToPath(new URL("./select-windows-smoke-file.ps1", import.meta.url));
 const portFile = join(profile, "EBWebView", "DevToolsActivePort");
 const origin = "https://tauri.localhost";
 const routes = [
@@ -25,6 +27,22 @@ const routes = [
   ["/tools/deploy/", /Generate a deployment recipe/],
   ["/resources/", /Build a better local-AI stack/],
 ];
+
+async function selectFile(appProcessID, button, mode, path) {
+  const automation = run("powershell.exe", [
+    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", fileDialog,
+    "-ApplicationProcessId", String(appProcessID), "-Mode", mode, "-SelectedPath", path,
+  ], { timeout: 25_000 });
+  const [{ stdout }] = await Promise.all([automation, button.click()]);
+  console.log(stdout.trim());
+}
+
+async function readTestFile(path) {
+  return readFile(path, "utf8").catch(error => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+}
 
 async function withInstalledApp(check) {
   await rm(portFile, { force: true });
@@ -61,7 +79,7 @@ async function withInstalledApp(check) {
     await page.waitForURL(url => url.origin === origin, { timeout: 20_000 });
     await context.route(/^https:\/\/(api\.frankfurter\.dev|huggingface\.co)\//, route => route.abort());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await check(page);
+    await check(page, app.pid);
 
     const { stdout } = await run("pwsh", ["-NoProfile", "-NonInteractive", "-Command",
       `(Get-Process -Id ${app.pid} -ErrorAction Stop).CloseMainWindow()`], { timeout: 10_000 });
@@ -75,7 +93,7 @@ async function withInstalledApp(check) {
 }
 
 try {
-  await withInstalledApp(async page => {
+  await withInstalledApp(async (page, appProcessID) => {
     for (const [path, heading] of routes) {
       await page.goto(origin + path, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
@@ -84,7 +102,46 @@ try {
     await page.goto(origin, { waitUntil: "domcontentloaded" });
     await expect(page.getByText(/Bundled fallback/).first()).toBeVisible();
     await page.goto(origin + "/planner/", { waitUntil: "domcontentloaded" });
-    await page.locator("label").filter({ hasText: "LLM model" }).locator("select").selectOption("qwen3-32b");
+    const model = page.locator("label").filter({ hasText: "LLM model" }).locator("select");
+    await model.selectOption("qwen3-32b");
+    await page.getByRole("button", { name: /GeForce RTX 3090/ }).first().click();
+
+    const backupPath = join(profile, "test-backup.json");
+    const data = page.getByRole("button", { name: "Data", exact: true });
+    await data.click();
+    await selectFile(appProcessID, page.getByRole("button", { name: "Export full backup" }), "Save", backupPath);
+    await expect.poll(() => readTestFile(backupPath)).toContain('"ai-homelab-backup"');
+    expect(JSON.parse(await readFile(backupPath, "utf8"))).toMatchObject({
+      kind: "ai-homelab-backup",
+      workspace: { plan: { modelId: "qwen3-32b" } },
+    });
+
+    await model.selectOption("qwen3-8b");
+    await expect(model).toHaveValue("qwen3-8b");
+    await data.click();
+    const confirmation = page.waitForEvent("dialog", { timeout: 30_000 }).then(async dialog => {
+      if (dialog.type() !== "confirm" || !dialog.message().includes("with the validated backup")) {
+        await dialog.dismiss();
+        throw new Error("Expected the app's backup restore confirmation.");
+      }
+      await dialog.accept();
+    });
+    await Promise.all([
+      confirmation,
+      selectFile(appProcessID, page.getByRole("button", { name: "Restore full backup" }), "Open", backupPath),
+    ]);
+    await expect(model).toHaveValue("qwen3-32b");
+    console.log("The installed Windows app saved and restored a backup through native file dialogs.");
+
+    await page.goto(origin + "/tools/deploy/", { waitUntil: "domcontentloaded" });
+    const ggufPath = "/srv/models/qwen3-q4.gguf";
+    await page.getByRole("textbox", { name: "Absolute GGUF path" }).fill(ggufPath);
+    const composePath = join(profile, "test-compose.yml");
+    await selectFile(appProcessID, page.getByRole("button", { name: "Download Compose" }), "Save", composePath);
+    await expect.poll(() => readTestFile(composePath)).toContain(ggufPath);
+    expect(await readFile(composePath, "utf8")).toContain("services:");
+    console.log("The installed Windows app saved the generated Compose file through its native dialog.");
+
     await page.getByTitle("Přepnout do češtiny").click();
     await expect(page.getByRole("link", { name: "Přehled" })).toBeVisible();
     await expect(page.locator(".appHeader .autoSaveBadge")).toContainText("Všechny změny uloženy");

@@ -136,7 +136,7 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 
 Test artifacts are uploaded to the workflow run for 14 days. The signed candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
 
-On Windows, CI silently installs the NSIS package and launches the installed app at standard user integrity. It checks all eight routes in WebView2 with the optional data feeds blocked and verifies that the saved planner model and locale survive quit and relaunch. The desktop acceptance checklist also covers native file dialogs and startup on a machine with networking disabled.
+On Windows, CI silently installs the NSIS package and launches the installed app at standard user integrity. It checks all eight routes in WebView2 with the optional data feeds blocked, exports and restores a workspace backup through the native file dialogs, saves a generated Compose file, and verifies that the restored model and locale survive quit and relaunch. The desktop acceptance checklist also covers startup on a machine with networking disabled.
 
 On macOS, CI mounts each DMG and copies the app onto the matching runner. It checks the copied app's signature and notarization ticket for signed candidates, then uses Launch Services to verify that the installed app opens a visible window, quits, and opens a window on relaunch. The desktop acceptance checklist covers the content and behavior inside that window.
 
