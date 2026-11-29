@@ -57,7 +57,7 @@ On November 29, 2026, both Intel recipes returned a completed chat response on a
 
 ## Desktop distribution
 
-The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds.
+The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, `SHA256SUMS`, and `SHA256SUMS.asc` once the matrix succeeds and GitHub confirms that the release tag still points to the build commit.
 
 Configure the appropriate GitHub Actions secrets before requesting a signed candidate:
 
@@ -74,5 +74,7 @@ Provide the checksum signing public key and its fingerprint through the chosen r
 The 1.1.0 release changes passed TypeScript checking, 30 Vitest tests, and seven Chromium workflows against the development server, local production Worker, and exported desktop frontend. The npm registry audit reported zero advisories after pinning the patched transitive `fflate` version. Both GitHub Actions workflows passed actionlint. All nine generated recipes passed Docker Compose configuration validation. The Worker passed a Wrangler deployment dry run and the Sites packager produced a candidate archive. The browser suite also passed when the local Worker was placed behind a cookie-protected test proxy. [fflate advisory](https://github.com/advisories/GHSA-px8p-9vwx-vf98)
 
 The unsigned Linux x64 Debian and AppImage release packages both launched with networking disabled. The extracted Debian package also passed native planner navigation, locale persistence across quit and relaunch, and a JSON backup export and restore through the native file dialogs. Both Linux packages carry the bundled GPU data notice. Their SHA-256 manifest passed a signing and verification exercise with a temporary key.
+
+RustSec reported zero vulnerabilities after updating `cookie` to 0.18.3, `url` to 2.5.9, `rustix` to 1.1.6, and `tokio` to 1.53.3. Maintenance warnings and a GLib 0.18 iterator soundness warning remain in the Tauri desktop dependency graph. The GLib fix starts on the 0.20 series, while the Linux GTK3 stack resolves 0.18. [RustSec audit tool](https://rustsec.org/) · [GLib advisory](https://rustsec.org/advisories/RUSTSEC-2024-0429.html)
 
 Hosted candidate deployment and rollback, seven inference combinations, and the signed desktop matrix still require their target environments. Complete those checks from the tagged candidate before recording public release acceptance.
