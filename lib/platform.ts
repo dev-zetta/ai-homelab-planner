@@ -20,6 +20,17 @@ export async function openExternalUrl(value: string): Promise<void> {
   window.open(url.toString(), "_blank", "noopener,noreferrer");
 }
 
+export async function confirmUserAction(message: string): Promise<boolean> {
+  if (!isTauriDesktop()) return window.confirm(message) === true;
+
+  try {
+    const { confirm } = await import("@tauri-apps/plugin-dialog");
+    return (await confirm(message, { title: "AI Homelab Toolkit", kind: "warning" })) === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function saveTextDocument(options: {
   suggestedName: string;
   contents: string;

@@ -14,7 +14,7 @@ if (process.platform !== "win32" || !application) {
 
 const run = promisify(execFile);
 const profile = await realpath(await mkdtemp(join(tmpdir(), "ai-homelab-webview-")));
-const fileDialog = fileURLToPath(new URL("./select-windows-smoke-file.ps1", import.meta.url));
+const dialogScript = fileURLToPath(new URL("./windows-smoke-dialog.ps1", import.meta.url));
 const portFile = join(profile, "EBWebView", "DevToolsActivePort");
 const origin = "https://tauri.localhost";
 const routes = [
@@ -28,13 +28,17 @@ const routes = [
   ["/resources/", /Build a better local-AI stack/],
 ];
 
-async function selectFile(appProcessID, button, mode, path) {
-  const automation = run("pwsh", [
-    "-NoProfile", "-NonInteractive", "-File", fileDialog,
-    "-ApplicationProcessId", String(appProcessID), "-Mode", mode, "-SelectedPath", path,
+async function runNativeDialog(appProcessID, mode, path) {
+  const { stdout } = await run("pwsh", [
+    "-NoProfile", "-NonInteractive", "-File", dialogScript,
+    "-ApplicationProcessId", String(appProcessID), "-Mode", mode,
+    ...(path ? ["-SelectedPath", path] : []),
   ], { timeout: 35_000, windowsHide: true });
-  const [{ stdout }] = await Promise.all([automation, button.click()]);
   console.log(stdout.trim());
+}
+
+async function selectFile(appProcessID, button, mode, path) {
+  await Promise.all([runNativeDialog(appProcessID, mode, path), button.click()]);
 }
 
 async function readTestFile(path) {
@@ -146,18 +150,12 @@ try {
 
     await model.selectOption("qwen3-8b");
     await expect(model).toHaveValue("qwen3-8b");
-    await data.click();
-    const confirmation = page.waitForEvent("dialog", { timeout: 40_000 }).then(async dialog => {
-      if (dialog.type() !== "confirm" || !dialog.message().includes("with the validated backup")) {
-        await dialog.dismiss();
-        throw new Error("Expected the app's backup restore confirmation.");
-      }
-      await dialog.accept();
-    });
-    await Promise.all([
-      confirmation,
-      selectFile(appProcessID, page.getByRole("button", { name: "Restore full backup" }), "Open", backupPath),
-    ]);
+    for (const [answer, expectedModel] of [["Cancel", "qwen3-8b"], ["Confirm", "qwen3-32b"]]) {
+      await data.click();
+      await selectFile(appProcessID, page.getByRole("button", { name: "Restore full backup" }), "Open", backupPath);
+      await runNativeDialog(appProcessID, answer);
+      await expect(model).toHaveValue(expectedModel);
+    }
     await expect(model).toHaveValue("qwen3-32b");
     console.log("The installed Windows app saved and restored a backup through native file dialogs.");
 

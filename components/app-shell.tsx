@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPlanExport, normalizeAppBackup } from "../lib/storage";
 import { calculatePlanComparisonTotals } from "../lib/calculations";
 import { modelProfiles } from "../app/planner-data";
-import { isTauriDesktop, openExternalUrl, pickTextDocument, saveJsonDocument } from "../lib/platform";
+import { confirmUserAction, isTauriDesktop, openExternalUrl, pickTextDocument, saveJsonDocument } from "../lib/platform";
 import { useToolkit } from "./toolkit-provider";
 
 const navigation = [
@@ -133,7 +133,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       showNotice(t.backupInvalid);
       return;
     }
-    if (window.confirm(t.restoreConfirm) && !restoreBackup(backup)) showNotice(t.backupWriteFailed);
+    if (await confirmUserAction(t.restoreConfirm)) {
+      if (!restoreBackup(backup)) showNotice(t.backupWriteFailed);
+    }
+  };
+
+  const confirmDeletePlan = async (id: string) => {
+    if (await confirmUserAction(t.deleteConfirm)) deleteSavedPlan(id);
   };
 
   const addToComparison = (id: string) => {
@@ -198,7 +204,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <button className="secondary" type="button" onClick={() => { const name = window.prompt(t.renamePrompt, saved.name); if (name !== null) renameSavedPlan(saved.id, name); }}>{t.rename}</button>
                   <Link className="secondary linkButton" href="/compare" onClick={() => addToComparison(saved.id)}>{t.compare}</Link>
                   <button className="secondary" type="button" onClick={() => void saveJsonDocument(`${saved.name.replace(/[^A-Za-z0-9_-]+/g, "-") || "plan"}.json`, createPlanExport(saved.plan, calculatePlanComparisonTotals(saved.plan)))}>{t.export}</button>
-                  <button className="deletePlanButton" type="button" onClick={() => window.confirm(t.deleteConfirm) && deleteSavedPlan(saved.id)}>{t.delete}</button>
+                  <button className="deletePlanButton" type="button" onClick={() => void confirmDeletePlan(saved.id)}>{t.delete}</button>
                 </div>
               </article>;
             })}

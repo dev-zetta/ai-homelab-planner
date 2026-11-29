@@ -6,7 +6,7 @@ import { currencies, modelProfiles } from "./planner-data";
 import { resources } from "./resources/resource-data";
 import { createPlanExport } from "../lib/storage";
 import { calculatePlanComparisonTotals } from "../lib/calculations";
-import { saveJsonDocument } from "../lib/platform";
+import { confirmUserAction, saveJsonDocument } from "../lib/platform";
 import { useToolkit } from "../components/toolkit-provider";
 
 const copy = {
@@ -175,7 +175,7 @@ export default function DashboardPage() {
   return (
     <main className="toolkitPage dashboardPage">
       <section className="toolkitHero">
-        <div><span className="eyebrow">{t.eyebrow}</span><h1>{t.title}</h1><p>{t.intro}</p><div className="heroActions"><Link className="primary linkButton" href="/planner">{t.resume}</Link><button className="secondary" type="button" onClick={() => window.confirm(t.resetConfirm) && resetDraft()}>{t.newDraft}</button></div></div>
+        <div><span className="eyebrow">{t.eyebrow}</span><h1>{t.title}</h1><p>{t.intro}</p><div className="heroActions"><Link className="primary linkButton" href="/planner">{t.resume}</Link><button className="secondary" type="button" onClick={async () => { if (await confirmUserAction(t.resetConfirm)) resetDraft(); }}>{t.newDraft}</button></div></div>
         <div className={`readinessCard ${ready ? "goodBorder" : "warnBorder"}`}><span>{t.current}</span><strong>{ready ? t.ready : t.review}</strong><small>{model.name} · {metrics.selectedGpuCount} GPU</small></div>
       </section>
 

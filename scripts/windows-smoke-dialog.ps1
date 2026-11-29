@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][int]$ApplicationProcessId,
-    [Parameter(Mandatory)][ValidateSet("Save", "Open")][string]$Mode,
-    [Parameter(Mandatory)][string]$SelectedPath
+    [Parameter(Mandatory)][ValidateSet("Save", "Open", "Confirm", "Cancel")][string]$Mode,
+    [string]$SelectedPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,6 +30,9 @@ public static class WindowsSmokeDialog
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
+
     [DllImport("user32.dll")]
     private static extern int GetDlgCtrlID(IntPtr window);
 
@@ -55,7 +58,7 @@ public static class WindowsSmokeDialog
         return name.ToString();
     }
 
-    public static bool SelectFile(int applicationProcessId, string path)
+    private static IntPtr FindDialog(int applicationProcessId, bool confirmation)
     {
         IntPtr dialog = IntPtr.Zero;
         EnumWindows((window, _) =>
@@ -63,10 +66,23 @@ public static class WindowsSmokeDialog
             GetWindowThreadProcessId(window, out int processId);
             if (processId != applicationProcessId || !IsWindowVisible(window) || WindowClass(window) != "#32770")
                 return true;
+            if (confirmation)
+            {
+                var title = new StringBuilder(128);
+                GetWindowText(window, title, title.Capacity);
+                if (title.ToString() != "AI Homelab Toolkit")
+                    return true;
+            }
 
             dialog = window;
             return false;
         }, IntPtr.Zero);
+        return dialog;
+    }
+
+    public static bool SelectFile(int applicationProcessId, string path)
+    {
+        IntPtr dialog = FindDialog(applicationProcessId, false);
         if (dialog == IntPtr.Zero)
             return false;
 
@@ -87,7 +103,6 @@ public static class WindowsSmokeDialog
 
         const uint setText = 0x000C;
         const uint getText = 0x000D;
-        const uint buttonClick = 0x00F5;
         const uint setSelection = 0x00B1;
         const uint character = 0x0102;
         const uint abortIfHung = 0x0002;
@@ -103,25 +118,59 @@ public static class WindowsSmokeDialog
         if (SendMessageTimeout(fileName, getText, new IntPtr(enteredPath.Capacity), enteredPath, abortIfHung, 2000, out _) == IntPtr.Zero
             || enteredPath.ToString() != path)
             throw new InvalidOperationException("The native file name control did not retain the selected test path.");
-        if (!PostMessage(confirm, buttonClick, IntPtr.Zero, IntPtr.Zero))
-            throw new InvalidOperationException("Could not submit the native file dialog.");
+        Submit(dialog, confirm);
+        return true;
+    }
+
+    public static bool AnswerConfirmation(int applicationProcessId, bool accept)
+    {
+        IntPtr dialog = FindDialog(applicationProcessId, true);
+        if (dialog == IntPtr.Zero)
+            return false;
+
+        int expectedId = accept ? 1 : 2;
+        IntPtr button = IntPtr.Zero;
+        EnumChildWindows(dialog, (window, _) =>
+        {
+            if (GetDlgCtrlID(window) != expectedId || WindowClass(window) != "Button" || !IsWindowVisible(window))
+                return true;
+
+            button = window;
+            return false;
+        }, IntPtr.Zero);
+        if (button == IntPtr.Zero)
+            return false;
+        Submit(dialog, button);
+        return true;
+    }
+
+    private static void Submit(IntPtr dialog, IntPtr button)
+    {
+        const uint buttonClick = 0x00F5;
+        if (!PostMessage(button, buttonClick, IntPtr.Zero, IntPtr.Zero))
+            throw new InvalidOperationException("Could not submit the native dialog.");
         for (int attempt = 0; attempt < 60; attempt++)
         {
             if (!IsWindowVisible(dialog))
-                return true;
+                return;
             Thread.Sleep(100);
         }
-        throw new InvalidOperationException("The native file dialog stayed open after submitting the test path.");
+        throw new InvalidOperationException("The native dialog stayed open after submission.");
     }
 }
 '@
 
 $wait = [System.Diagnostics.Stopwatch]::StartNew()
 while ($wait.Elapsed.TotalSeconds -lt 20) {
-    if ([WindowsSmokeDialog]::SelectFile($ApplicationProcessId, $SelectedPath)) {
-        Write-Output "Selected the test file in the native Windows $Mode dialog."
+    $completed = if ($Mode -in @("Confirm", "Cancel")) {
+        [WindowsSmokeDialog]::AnswerConfirmation($ApplicationProcessId, $Mode -eq "Confirm")
+    } else {
+        [WindowsSmokeDialog]::SelectFile($ApplicationProcessId, $SelectedPath)
+    }
+    if ($completed) {
+        Write-Output "Completed the native Windows $Mode dialog step."
         exit 0
     }
     Start-Sleep -Milliseconds 150
 }
-throw "Could not find the native Windows $Mode file dialog controls for the installed app."
+throw "Could not find the native Windows $Mode dialog controls for the installed app."

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../components/app-shell";
 import { ToolkitProvider, useToolkit } from "../components/toolkit-provider";
@@ -20,6 +20,9 @@ import {
 import type { SavedPlanV2, WorkspaceV2 } from "../lib/toolkit-types";
 
 const navigation = vi.hoisted(() => ({ pathname: "/catalog/gpus", push: vi.fn() }));
+const nativeDialog = vi.hoisted(() => ({ confirm: vi.fn() }));
+
+vi.mock("@tauri-apps/plugin-dialog", () => nativeDialog);
 
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
@@ -112,6 +115,36 @@ describe("shared application state and shell", () => {
     fireEvent.click(screen.getByText("restore"));
     expect(await screen.findByText("cs:phi-4:0")).toBeInTheDocument();
     expect(loadPersistedToolkitState(window.localStorage).workspace.plan.modelId).toBe("phi-4");
+  });
+
+  it("waits for explicit native confirmation before resetting a draft", async () => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    nativeDialog.confirm.mockReset();
+    seedToolkit({ plan: { ...createDefaultPlanState(), modelId: "phi-4" } });
+    try {
+      render(<ToolkitProvider><AppShell><DashboardPage /></AppShell></ToolkitProvider>);
+      await screen.findByText("All changes saved");
+      const reset = screen.getByRole("button", { name: "New draft" });
+      const model = () => loadPersistedToolkitState(window.localStorage).workspace.plan.modelId;
+
+      let answer!: (confirmed: boolean) => void;
+      nativeDialog.confirm.mockReturnValueOnce(new Promise<boolean>(resolve => { answer = resolve; }));
+      fireEvent.click(reset);
+      await waitFor(() => expect(nativeDialog.confirm).toHaveBeenCalledTimes(1));
+      expect(model()).toBe("phi-4");
+      await act(async () => answer(false));
+      expect(model()).toBe("phi-4");
+
+      nativeDialog.confirm.mockRejectedValueOnce(new Error("Dialog unavailable"));
+      await act(async () => { fireEvent.click(reset); });
+      expect(model()).toBe("phi-4");
+
+      nativeDialog.confirm.mockResolvedValueOnce(true);
+      fireEvent.click(reset);
+      await waitFor(() => expect(model()).toBe("qwen3-8b"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("marks the active route and exposes accessible mobile navigation", async () => {
