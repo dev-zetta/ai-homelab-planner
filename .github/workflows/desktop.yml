@@ -158,6 +158,8 @@ jobs:
           if ('${{ inputs.release_candidate }}' -eq 'true' -and (Get-AuthenticodeSignature $application).Status -ne "Valid") {
             throw "The installed application must have a valid Authenticode signature."
           }
+          node scripts/smoke-windows-desktop.mjs "$application"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify macOS disk image installation
         if: runner.os == 'macOS'
