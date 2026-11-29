@@ -5,52 +5,96 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
 
-$scope = [System.Windows.Automation.TreeScope]::Descendants
-$element = [System.Windows.Automation.AutomationElement]
-$edit = [System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-$fileName = [System.Windows.Automation.OrCondition]::new(
-    [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, "1148"),
-    [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, "1001")
-)
-$editFileName = [System.Windows.Automation.AndCondition]::new($edit, $fileName)
-$dialogOfApp = [System.Windows.Automation.AndCondition]::new(
-    [System.Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty, $ApplicationProcessId),
-    [System.Windows.Automation.PropertyCondition]::new($element::ClassNameProperty, "#32770")
-)
-$primaryButton = [System.Windows.Automation.AndCondition]::new(
-    [System.Windows.Automation.PropertyCondition]::new($element::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button),
-    [System.Windows.Automation.OrCondition]::new(
-        [System.Windows.Automation.PropertyCondition]::new($element::AutomationIdProperty, "1"),
-        [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, $Mode)
-    )
-)
+public static class WindowsSmokeDialog
+{
+    private delegate bool VisitWindow(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(VisitWindow visit, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, VisitWindow visit, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern int GetDlgCtrlID(IntPtr window);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam,
+        string text, uint flags, uint timeout, out IntPtr result);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
+
+    private static string WindowClass(IntPtr window)
+    {
+        var name = new StringBuilder(64);
+        GetClassName(window, name, name.Capacity);
+        return name.ToString();
+    }
+
+    public static bool SelectFile(int applicationProcessId, string path)
+    {
+        IntPtr dialog = IntPtr.Zero;
+        EnumWindows((window, _) =>
+        {
+            GetWindowThreadProcessId(window, out int processId);
+            if (processId != applicationProcessId || !IsWindowVisible(window) || WindowClass(window) != "#32770")
+                return true;
+
+            dialog = window;
+            return false;
+        }, IntPtr.Zero);
+        if (dialog == IntPtr.Zero)
+            return false;
+
+        IntPtr fileName = IntPtr.Zero;
+        IntPtr confirm = IntPtr.Zero;
+        EnumChildWindows(dialog, (window, _) =>
+        {
+            int id = GetDlgCtrlID(window);
+            string name = WindowClass(window);
+            if (name == "Edit" && (id == 1001 || id == 1148) && IsWindowVisible(window))
+                fileName = window;
+            if (id == 1 && name == "Button" && IsWindowVisible(window))
+                confirm = window;
+            return true;
+        }, IntPtr.Zero);
+        if (fileName == IntPtr.Zero || confirm == IntPtr.Zero)
+            return false;
+
+        const uint setText = 0x000C;
+        const uint command = 0x0111;
+        const uint abortIfHung = 0x0002;
+        if (SendMessageTimeout(fileName, setText, IntPtr.Zero, path, abortIfHung, 2000, out IntPtr result) == IntPtr.Zero
+            || result == IntPtr.Zero)
+            throw new InvalidOperationException("Could not enter the test path in the file name control.");
+        if (!PostMessage(dialog, command, new IntPtr(1), confirm))
+            throw new InvalidOperationException("Could not submit the native file dialog.");
+        return true;
+    }
+}
+'@
 
 $wait = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Output "Waiting for the native Windows $Mode dialog."
 while ($wait.Elapsed.TotalSeconds -lt 20) {
-    $dialog = $element::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $dialogOfApp)
-    if ($null -ne $dialog) {
-        $input = $dialog.FindFirst($scope, $editFileName)
-        if ($null -eq $input) {
-            $container = $dialog.FindFirst($scope, $fileName)
-            if ($null -ne $container) {
-                $input = $container.FindFirst($scope, $edit)
-            }
-        }
-        $button = $dialog.FindFirst($scope, $primaryButton)
-        if ($null -ne $input -and $null -ne $button) {
-            Write-Output "Found the native Windows $Mode dialog controls."
-            $input.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($SelectedPath)
-            Write-Output "Entered the test path in the native Windows $Mode dialog."
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            Write-Output "Selected the test file in the native Windows $Mode dialog."
-            exit 0
-        }
+    if ([WindowsSmokeDialog]::SelectFile($ApplicationProcessId, $SelectedPath)) {
+        Write-Output "Selected the test file in the native Windows $Mode dialog."
+        exit 0
     }
-    Start-Sleep -Milliseconds 200
+    Start-Sleep -Milliseconds 150
 }
-
 throw "Could not find the native Windows $Mode file dialog controls for the installed app."

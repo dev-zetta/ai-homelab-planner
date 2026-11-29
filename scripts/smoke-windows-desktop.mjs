@@ -29,10 +29,10 @@ const routes = [
 ];
 
 async function selectFile(appProcessID, button, mode, path) {
-  const automation = run("powershell.exe", [
-    "-NoProfile", "-NonInteractive", "-Mta", "-ExecutionPolicy", "RemoteSigned", "-File", fileDialog,
+  const automation = run("pwsh", [
+    "-NoProfile", "-NonInteractive", "-File", fileDialog,
     "-ApplicationProcessId", String(appProcessID), "-Mode", mode, "-SelectedPath", path,
-  ], { timeout: 35_000 });
+  ], { timeout: 35_000, windowsHide: true });
   const [{ stdout }] = await Promise.all([automation, button.click()]);
   console.log(stdout.trim());
 }
