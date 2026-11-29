@@ -44,6 +44,13 @@ async function readTestFile(path) {
   });
 }
 
+async function webViewTargets(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+    signal: AbortSignal.timeout(1_000),
+  }).catch(() => null);
+  return response?.ok ? response.json() : [];
+}
+
 async function withInstalledApp(check) {
   await rm(portFile, { force: true });
   const app = spawn(application, {
@@ -60,18 +67,25 @@ async function withInstalledApp(check) {
   const exited = new Promise(resolve => app.once("close", resolve));
   try {
     let port;
-    const deadline = Date.now() + 45_000;
+    let targetTypes = [];
+    const deadline = Date.now() + 60_000;
     while (!port && Date.now() < deadline) {
       if (launchError) throw launchError;
       if (app.exitCode !== null) throw new Error(`The installed application exited during startup (${app.exitCode}).`);
-      const connection = await readFile(portFile, "utf8").catch(error => {
-        if (error.code === "ENOENT") return "";
-        throw error;
-      });
-      port = connection.match(/^(\d+)\r?\n\/devtools\/browser\//)?.[1];
+      const connection = await readTestFile(portFile);
+      const publishedPort = connection.match(/^(\d+)\r?\n\/devtools\/browser\//)?.[1];
+      if (publishedPort) {
+        const targets = await webViewTargets(publishedPort);
+        targetTypes = targets.map(target => target.type);
+        if (targets.some(target => target.type === "page" && target.url.startsWith(origin + "/"))) {
+          port = publishedPort;
+        }
+      }
       if (!port) await delay(250);
     }
-    if (!port) throw new Error("The installed application's WebView2 did not provide a debugging endpoint.");
+    if (!port) {
+      throw new Error(`WebView2 did not expose the installed app's page. Target types: ${targetTypes.join(", ") || "none"}.`);
+    }
 
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000, noDefaults: true });
     const [context] = browser.contexts();
