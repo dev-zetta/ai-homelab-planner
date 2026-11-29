@@ -41,6 +41,10 @@ public static class WindowsSmokeDialog
     private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam,
         StringBuilder text, uint flags, uint timeout, out IntPtr result);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wparam,
+        IntPtr lparam, uint flags, uint timeout, out IntPtr result);
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);
 
@@ -84,10 +88,17 @@ public static class WindowsSmokeDialog
         const uint setText = 0x000C;
         const uint getText = 0x000D;
         const uint buttonClick = 0x00F5;
+        const uint setSelection = 0x00B1;
+        const uint character = 0x0102;
         const uint abortIfHung = 0x0002;
-        if (SendMessageTimeout(fileName, setText, IntPtr.Zero, path, abortIfHung, 2000, out IntPtr result) == IntPtr.Zero
+        string prefix = path.Substring(0, path.Length - 1);
+        if (SendMessageTimeout(fileName, setText, IntPtr.Zero, prefix, abortIfHung, 2000, out IntPtr result) == IntPtr.Zero
             || result == IntPtr.Zero)
             throw new InvalidOperationException("Could not enter the test path in the file name control.");
+        var end = new IntPtr(prefix.Length);
+        if (SendMessageTimeout(fileName, setSelection, end, end, abortIfHung, 2000, out _) == IntPtr.Zero
+            || SendMessageTimeout(fileName, character, new IntPtr(path[path.Length - 1]), new IntPtr(1), abortIfHung, 2000, out _) == IntPtr.Zero)
+            throw new InvalidOperationException("Could not complete the tested file name with a native edit event.");
         var enteredPath = new StringBuilder(path.Length + 16);
         if (SendMessageTimeout(fileName, getText, new IntPtr(enteredPath.Capacity), enteredPath, abortIfHung, 2000, out _) == IntPtr.Zero
             || enteredPath.ToString() != path)
