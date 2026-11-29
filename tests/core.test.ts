@@ -124,6 +124,45 @@ describe("versioned persistence and migration", () => {
     expect(loadPersistedToolkitState(storage)).toEqual(incoming);
   });
 
+  it("preserves selections and model size from the original hosted planner", () => {
+    const storage = new MemoryStorage();
+    const draft = {
+      selected: ["pro4000", "3090"],
+      model: 32,
+      quant: 0.69,
+      hours: 9,
+      electricity: 7.5,
+      budget: 46000,
+      workload: "Trénování / LoRA",
+    };
+    const exported = {
+      exportedAt: "2026-09-03T12:00:00.000Z",
+      model: "32B",
+      quantization: "Q5",
+      inputs: { hoursPerDay: 9, electricityCzkPerKwh: 7.5, budgetCzk: 46000 },
+      selectedGpus: [{ id: "pro4000", name: "RTX PRO 4000 SFF", vram: 24 }, { id: "3090" }],
+      workload: draft.workload,
+      totals: { totalVram: 48 },
+    };
+    const expected = {
+      selected: ["nvidia-rtx-pro-4000-blackwell-sff", "3090"],
+      modelId: "qwen3-32b",
+      quant: 0.69,
+      currency: "CZK",
+      hours: 9,
+      electricity: 7.5,
+      budget: 46000,
+      workload: "training",
+    };
+    storage.setItem(STORAGE_KEYS.workspace, JSON.stringify(draft));
+    expect(normalizePlanExport(exported)?.plan).toMatchObject(expected);
+    expect(loadPersistedToolkitState(storage).workspace.plan).toMatchObject(expected);
+    expect(storage.getItem(STORAGE_KEYS.workspace)).toBe(JSON.stringify(draft));
+
+    const current = createPlanExport({ ...createDefaultPlanState(), selected: ["pro4000"] });
+    expect(normalizePlanExport(current)?.plan.selected).toEqual(["pro4000"]);
+  });
+
   it("migrates legacy favorites only when no preferences exist", () => {
     const storage = new MemoryStorage();
     storage.setItem(STORAGE_KEYS.legacyFavorites, '["llama-cpp"]');

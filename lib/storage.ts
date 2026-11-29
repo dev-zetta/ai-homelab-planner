@@ -173,6 +173,10 @@ export function normalizePlanState(payload: unknown): PlanStateV2 | null {
   const result = createDefaultPlanState();
   let recognized = 0;
 
+  const legacyModelLabel = typeof source.model === "string" ? /^(8|14|32|70)B$/.exec(source.model) : null;
+  const legacyModelParams = finiteNumber(source.model) ? source.model : legacyModelLabel ? Number(legacyModelLabel[1]) : undefined;
+  const isOriginalPlanner = !("modelId" in source) && legacyModelParams !== undefined;
+
   const selectedValue = Array.isArray(source.selected)
     ? source.selected
     : Array.isArray(source.selectedGpuIds)
@@ -181,12 +185,14 @@ export function normalizePlanState(payload: unknown): PlanStateV2 | null {
         ? payload.selectedGpus.map(gpu => isRecord(gpu) ? gpu.id : undefined)
         : undefined;
   if (selectedValue) {
-    result.selected = selectedValue.filter((id): id is string => typeof id === "string" && gpuIds.has(id));
+    // The original hosted planner used pro4000 for the 24 GB Blackwell card.
+    result.selected = selectedValue
+      .map(id => isOriginalPlanner && id === "pro4000" ? "nvidia-rtx-pro-4000-blackwell-sff" : id)
+      .filter((id): id is string => typeof id === "string" && gpuIds.has(id));
     recognized += 1;
   }
 
   const exportedModel = isRecord(payload.model) ? payload.model : null;
-  const legacyModelParams = finiteNumber(source.model) ? source.model : undefined;
   if (typeof source.modelId === "string" && modelIds.has(source.modelId)) {
     result.modelId = source.modelId;
     recognized += 1;
