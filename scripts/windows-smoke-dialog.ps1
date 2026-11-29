@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 Add-Type @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -32,6 +33,9 @@ public static class WindowsSmokeDialog
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr window, StringBuilder title, int capacity);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr window, uint command);
 
     [DllImport("user32.dll")]
     private static extern int GetDlgCtrlID(IntPtr window);
@@ -64,15 +68,18 @@ public static class WindowsSmokeDialog
         EnumWindows((window, _) =>
         {
             GetWindowThreadProcessId(window, out int processId);
-            if (processId != applicationProcessId || !IsWindowVisible(window) || WindowClass(window) != "#32770")
+            if (processId != applicationProcessId || !IsWindowVisible(window))
                 return true;
             if (confirmation)
             {
                 var title = new StringBuilder(128);
                 GetWindowText(window, title, title.Capacity);
-                if (title.ToString() != "AI Homelab Toolkit")
+                const uint owner = 4;
+                if (title.ToString() != "AI Homelab Toolkit" || GetWindow(window, owner) == IntPtr.Zero)
                     return true;
             }
+            else if (WindowClass(window) != "#32770")
+                return true;
 
             dialog = window;
             return false;
@@ -128,20 +135,28 @@ public static class WindowsSmokeDialog
         if (dialog == IntPtr.Zero)
             return false;
 
-        int expectedId = accept ? 1 : 2;
-        IntPtr button = IntPtr.Zero;
-        EnumChildWindows(dialog, (window, _) =>
-        {
-            if (GetDlgCtrlID(window) != expectedId || WindowClass(window) != "Button" || !IsWindowVisible(window))
-                return true;
-
-            button = window;
-            return false;
-        }, IntPtr.Zero);
-        if (button == IntPtr.Zero)
-            return false;
-        Submit(dialog, button);
+        const uint clickTaskDialogButton = 0x0400 + 102;
+        if (!PostMessage(dialog, clickTaskDialogButton, new IntPtr(accept ? 1 : 2), IntPtr.Zero))
+            throw new InvalidOperationException("Could not answer the native confirmation.");
+        WaitForDismissal(dialog);
         return true;
+    }
+
+    public static string DescribeVisibleWindows(int applicationProcessId)
+    {
+        var visible = new List<string>();
+        EnumWindows((window, _) =>
+        {
+            GetWindowThreadProcessId(window, out int processId);
+            if (processId == applicationProcessId && IsWindowVisible(window))
+            {
+                var title = new StringBuilder(128);
+                GetWindowText(window, title, title.Capacity);
+                visible.Add(WindowClass(window) + " " + title.ToString());
+            }
+            return true;
+        }, IntPtr.Zero);
+        return string.Join(", ", visible);
     }
 
     private static void Submit(IntPtr dialog, IntPtr button)
@@ -149,6 +164,11 @@ public static class WindowsSmokeDialog
         const uint buttonClick = 0x00F5;
         if (!PostMessage(button, buttonClick, IntPtr.Zero, IntPtr.Zero))
             throw new InvalidOperationException("Could not submit the native dialog.");
+        WaitForDismissal(dialog);
+    }
+
+    private static void WaitForDismissal(IntPtr dialog)
+    {
         for (int attempt = 0; attempt < 60; attempt++)
         {
             if (!IsWindowVisible(dialog))
@@ -173,4 +193,5 @@ while ($wait.Elapsed.TotalSeconds -lt 20) {
     }
     Start-Sleep -Milliseconds 150
 }
-throw "Could not find the native Windows $Mode dialog controls for the installed app."
+$visible = [WindowsSmokeDialog]::DescribeVisibleWindows($ApplicationProcessId)
+throw "Could not find the native Windows $Mode dialog controls. Visible app windows [$visible]."
