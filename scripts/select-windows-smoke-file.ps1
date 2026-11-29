@@ -29,6 +29,7 @@ $primaryButton = [System.Windows.Automation.AndCondition]::new(
 )
 
 $wait = [System.Diagnostics.Stopwatch]::StartNew()
+Write-Output "Waiting for the native Windows $Mode dialog."
 while ($wait.Elapsed.TotalSeconds -lt 20) {
     $dialog = $element::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $dialogOfApp)
     if ($null -ne $dialog) {
@@ -41,7 +42,9 @@ while ($wait.Elapsed.TotalSeconds -lt 20) {
         }
         $button = $dialog.FindFirst($scope, $primaryButton)
         if ($null -ne $input -and $null -ne $button) {
+            Write-Output "Found the native Windows $Mode dialog controls."
             $input.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($SelectedPath)
+            Write-Output "Entered the test path in the native Windows $Mode dialog."
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             Write-Output "Selected the test file in the native Windows $Mode dialog."
             exit 0
