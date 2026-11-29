@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -91,6 +91,11 @@ async function withInstalledApp(check) {
     const [context] = browser.contexts();
     const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15_000 });
     page.on("pageerror", error => console.error(`Windows WebView error: ${error.message}`));
+    page.on("console", message => {
+      if (message.type() === "error" && /write|backup|dialog|scope|permission/i.test(message.text())) {
+        console.error(`Windows WebView document error: ${message.text()}`);
+      }
+    });
     await page.waitForURL(url => url.origin === origin, { timeout: 20_000 });
     await context.route(/^https:\/\/(api\.frankfurter\.dev|huggingface\.co)\//, route => route.abort());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -125,7 +130,12 @@ try {
     const data = page.getByRole("button", { name: "Data", exact: true });
     await data.click();
     await selectFile(appProcessID, page.getByRole("button", { name: "Export full backup" }), "Save", backupPath);
-    await expect.poll(() => readTestFile(backupPath), { timeout: 12_000 }).toContain('"ai-homelab-backup"');
+    try {
+      await expect.poll(() => readTestFile(backupPath), { timeout: 12_000 }).toContain('"ai-homelab-backup"');
+    } catch (error) {
+      console.error("JSON files in the isolated test folder:", (await readdir(profile)).filter(name => name.endsWith(".json")));
+      throw error;
+    }
     expect(JSON.parse(await readFile(backupPath, "utf8"))).toMatchObject({
       kind: "ai-homelab-backup",
       workspace: { plan: { modelId: "qwen3-32b" } },
