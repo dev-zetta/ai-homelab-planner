@@ -1,6 +1,34 @@
 import { expect, test, type Dialog } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
+const expectedReleaseSha = process.env.AI_HOMELAB_EXPECTED_RELEASE_SHA;
+if (expectedReleaseSha) {
+  test("the Worker serves the exact release revision with caching disabled", async ({ context, playwright, baseURL }) => {
+    expect(expectedReleaseSha).toMatch(/^[0-9a-f]{40}$/);
+    if (process.env.AI_HOMELAB_BROWSER_STORAGE_STATE) {
+      const anonymous = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+      try {
+        for (const path of ["/", "/release.json"]) {
+          const response = await anonymous.get(path, { maxRedirects: 0 });
+          const status = response.status();
+          expect([301, 302, 303, 307, 308, 401, 403], `Signed-out status for ${path}`).toContain(status);
+          if (status < 400) {
+            const redirect = new URL(response.headers().location ?? "", response.url());
+            expect(redirect.pathname, `Signed-out redirect for ${path}`).toMatch(/^\/cdn-cgi\/access\/login(?:\/|$)/);
+          }
+        }
+      } finally {
+        await anonymous.dispose();
+      }
+    }
+    const release = await context.request.get("/release.json", { maxRedirects: 0 });
+    expect(release.status()).toBe(200);
+    expect(release.headers()["cache-control"]).toMatch(/\bno-store\b/);
+    const { version } = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
+    expect(await release.json()).toEqual({ version, sourceSha: expectedReleaseSha });
+  });
+}
+
 const routes = [
   ["/", /Plan the machine|Naplánujte stroj/],
   ["/planner", /Design AI infrastructure|Navrhni AI infrastrukturu/],

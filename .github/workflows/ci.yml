@@ -58,7 +58,16 @@ jobs:
       - name: Build web application
         run: npm run build
 
+      - name: Record the built Worker revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          jq -c --arg sha "$GITHUB_SHA" '{version, sourceSha: $sha}' package.json > dist/client/release.json
+          printf '\n/release.json\n  Cache-Control: no-store\n' >> dist/client/_headers
+
       - name: Test the built Cloudflare Worker
+        env:
+          AI_HOMELAB_EXPECTED_RELEASE_SHA: ${{ github.sha }}
         run: npm run test:browser:worker
 
       - name: Package the tested staging Worker
