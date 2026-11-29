@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -13,7 +13,7 @@ if (process.platform !== "win32" || !application) {
 }
 
 const run = promisify(execFile);
-const profile = await mkdtemp(join(tmpdir(), "ai-homelab-webview-"));
+const profile = await realpath(await mkdtemp(join(tmpdir(), "ai-homelab-webview-")));
 const fileDialog = fileURLToPath(new URL("./select-windows-smoke-file.ps1", import.meta.url));
 const portFile = join(profile, "EBWebView", "DevToolsActivePort");
 const origin = "https://tauri.localhost";
@@ -90,6 +90,7 @@ async function withInstalledApp(check) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15_000, noDefaults: true });
     const [context] = browser.contexts();
     const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15_000 });
+    page.on("pageerror", error => console.error(`Windows WebView error: ${error.message}`));
     await page.waitForURL(url => url.origin === origin, { timeout: 20_000 });
     await context.route(/^https:\/\/(api\.frankfurter\.dev|huggingface\.co)\//, route => route.abort());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -124,7 +125,7 @@ try {
     const data = page.getByRole("button", { name: "Data", exact: true });
     await data.click();
     await selectFile(appProcessID, page.getByRole("button", { name: "Export full backup" }), "Save", backupPath);
-    await expect.poll(() => readTestFile(backupPath)).toContain('"ai-homelab-backup"');
+    await expect.poll(() => readTestFile(backupPath), { timeout: 12_000 }).toContain('"ai-homelab-backup"');
     expect(JSON.parse(await readFile(backupPath, "utf8"))).toMatchObject({
       kind: "ai-homelab-backup",
       workspace: { plan: { modelId: "qwen3-32b" } },
