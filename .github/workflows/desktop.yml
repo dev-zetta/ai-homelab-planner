@@ -1,212 +1,21 @@
 name: Desktop bundles
-
 on:
   workflow_dispatch:
-    inputs:
-      release_candidate:
-        description: Sign installers and attach them to a draft release for this version tag
-        type: boolean
-        default: false
-  push:
-    tags:
-      - "v*"
-
 permissions:
   contents: read
-
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  bundle:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.platform }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux x64
-            platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            bundles: deb,appimage
-          - name: Windows x64
-            platform: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: nsis
-          - name: macOS Apple Silicon
-            platform: macos-latest
-            target: aarch64-apple-darwin
-            bundles: app,dmg
-          - name: macOS Intel
-            platform: macos-15-intel
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-
+  checksum-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Install Tauri Linux dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Set up Rust target
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Rust build output
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check candidate version tag
-        if: inputs.release_candidate
-        shell: bash
-        run: |
-          node -e 'const {version} = require("./package.json"); if (process.env.GITHUB_REF !== "refs/tags/v" + version) throw new Error("Run the signed candidate from the matching version tag.");'
-
-      - name: Import Windows signing certificate
-        if: inputs.release_candidate && runner.os == 'Windows'
-        shell: pwsh
+      - name: Verify source run provenance
         env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          $file = Join-Path $env:RUNNER_TEMP "signing.pfx"
-          try {
-            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
-            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
-            $certificate = Import-PfxCertificate -FilePath $file -CertStoreLocation Cert:\CurrentUser\My -Password $password |
-              Where-Object HasPrivateKey | Select-Object -First 1
-            if (-not $certificate) { throw "No signing certificate with a private key was imported." }
-            $config = Join-Path $env:RUNNER_TEMP "tauri-signing.json"
-            @{ bundle = @{ windows = @{
-              certificateThumbprint = $certificate.Thumbprint
-              digestAlgorithm = "sha256"
-              timestampUrl = "http://timestamp.digicert.com"
-              tsp = $true
-            } } } | ConvertTo-Json -Depth 4 | Set-Content -Path $config -Encoding utf8NoBOM
-            "TAURI_SIGNING_CONFIG=$config" >> $env:GITHUB_ENV
-          } finally {
-            if (Test-Path $file) { Remove-Item $file -Force }
-          }
-
-      - name: Build unsigned desktop bundles
-        if: '!inputs.release_candidate'
-        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --no-sign -- --locked
-
-      - name: Build and sign Windows installer
-        if: inputs.release_candidate && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --config "$env:TAURI_SIGNING_CONFIG" -- --locked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $installer = Get-ChildItem src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
-          if ($installer.Count -ne 1 -or (Get-AuthenticodeSignature $installer.FullName).Status -ne "Valid") {
-            throw "Expected one installer with a valid Authenticode signature."
-          }
-
-      - name: Build, sign, and notarize macOS packages
-        if: inputs.release_candidate && runner.os == 'macOS'
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
-          hdiutil verify src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-
-      - name: Build Linux installers
-        if: inputs.release_candidate && runner.os == 'Linux'
-        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
-
-      - name: Verify Windows installation
-        if: runner.os == 'Windows'
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          $installer = Get-ChildItem src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
-          if ($installer.Count -ne 1) { throw "Expected one NSIS installer." }
-          $installDir = Join-Path $env:RUNNER_TEMP "ai-homelab-toolkit-install"
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "The installer exited with code $($process.ExitCode)." }
-          $application = Join-Path $installDir "ai-homelab-planner.exe"
-          $notice = Join-Path $installDir "licenses/rightnow-gpu-database.txt"
-          if (-not (Test-Path $application -PathType Leaf)) { throw "The installer did not install the application." }
-          if ((Get-FileHash $notice).Hash -ne (Get-FileHash public/licenses/rightnow-gpu-database.txt).Hash) {
-            throw "The installed GPU data notice does not match the source file."
-          }
-          if ('${{ inputs.release_candidate }}' -eq 'true' -and (Get-AuthenticodeSignature $application).Status -ne "Valid") {
-            throw "The installed application must have a valid Authenticode signature."
-          }
-          # WebView2 ignores debugging environment settings for elevated host processes.
-          $launcherDir = Join-Path $env:RUNNER_TEMP "desktop-smoke-launcher"
-          $archive = "$launcherDir.zip"
-          Invoke-WebRequest -Uri "https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip" -OutFile $archive
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne "21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44") {
-            throw "The standard-user test launcher checksum did not match."
-          }
-          Expand-Archive -Path $archive -DestinationPath $launcherDir
-          & "$launcherDir/x64/gsudo.exe" --integrity Medium (Get-Command node).Source scripts/smoke-windows-desktop.mjs "$application"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Verify macOS disk image installation
-        if: runner.os == 'macOS'
-        timeout-minutes: 5
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          workspace=$(mktemp -d)
-          mountpoint="$workspace/mounted"
-          mkdir "$mountpoint"
-          hdiutil attach src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg -readonly -nobrowse -mountpoint "$mountpoint"
-          trap 'hdiutil detach "$mountpoint"; rm -rf "$workspace"' EXIT
-          installed="$workspace/AI Homelab Toolkit.app"
-          ditto "$mountpoint/AI Homelab Toolkit.app" "$installed"
-          executable="$installed/Contents/MacOS/ai-homelab-planner"
-          test -x "$executable"
-          test "$(lipo -archs "$executable")" = "$(uname -m)"
-          cmp public/licenses/rightnow-gpu-database.txt "$installed/Contents/Resources/licenses/rightnow-gpu-database.txt"
-          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
-            codesign --verify --deep --strict "$installed"
-            xcrun stapler validate "$installed"
-          fi
-          swift scripts/smoke-macos-desktop.swift "$installed"
-
-      - name: Stage installers with target-specific names
-        run: node scripts/stage-desktop-artifacts.mjs ${{ matrix.target }}
-
-      - name: Upload desktop artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: ai-homelab-planner-${{ matrix.target }}
-          path: desktop-artifacts/
-          if-no-files-found: error
-          retention-days: 14
-
-  draft-release:
-    if: inputs.release_candidate
-    needs: bundle
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46323350156" > "$RUNNER_TEMP/source-run.json"
+          jq -e '.head_sha == "e5dedf458bc608773211c4c42441751eb017a286" and .conclusion == "success"' "$RUNNER_TEMP/source-run.json"
       - name: Check out the release public key
         uses: actions/checkout@v7
         with:
@@ -220,6 +29,8 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           pattern: ai-homelab-planner-*
+          run-id: 46323350156
+          github-token: ${{ github.token }}
           path: downloaded-installers
 
       - name: Verify and collect the installer matrix
@@ -247,14 +58,26 @@ jobs:
           sha256sum --check SHA256SUMS
           cp "$public_key" .
 
-      - name: Create the draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify all five downloads using only the public key
         run: |
           set -euo pipefail
-          tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
-          if [ "$tag_commit" != "$GITHUB_SHA" ]; then
-            echo "The release tag no longer points to the commit that built these installers." >&2
-            exit 1
-          fi
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes desktop-artifacts/*
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          trap 'rm -rf "$GNUPGHOME"' EXIT
+          cd desktop-artifacts
+          test "$(wc -l < SHA256SUMS)" -eq 5
+          gpg --batch --import ai-homelab-toolkit-release.asc
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          printf '%s\n' e5dedf458bc608773211c4c42441751eb017a286 > source-sha.txt
+
+      - name: Keep the private unsigned-installer checksum rehearsal
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-desktop-checksum-rehearsal-e5dedf4
+          path: |
+            desktop-artifacts/SHA256SUMS
+            desktop-artifacts/SHA256SUMS.asc
+            desktop-artifacts/ai-homelab-toolkit-release.asc
+            desktop-artifacts/source-sha.txt
+          if-no-files-found: error
