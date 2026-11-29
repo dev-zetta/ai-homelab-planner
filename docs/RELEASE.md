@@ -4,7 +4,7 @@
 
 Record the Git repository, candidate SHA, version tag, release destination, and previous hosted deployment and source SHA. Use the exact candidate for all checks. A deployment from a different SHA is evidence for rollback only after its version and behavior are confirmed.
 
-Run these checks with Node.js 22.12 or a newer supported LTS release:
+Run these checks in order with Node.js 22.12 or a newer supported LTS release. When building in one checkout, Vinext and Next.js both write generated route types under `.next`.
 
 ```bash
 npm ci
@@ -69,7 +69,7 @@ Provide the checksum signing public key and its fingerprint through the chosen r
 
 ## Local verification on November 29, 2026
 
-The 1.1.0 release changes passed TypeScript checking, 29 Vitest tests, and seven Chromium workflows against the development server, local production Worker, and exported desktop frontend. Both GitHub Actions workflows passed actionlint. All nine generated recipes passed Docker Compose configuration validation. The Worker passed a Wrangler deployment dry run and the Sites packager produced a candidate archive. The browser suite also passed when the local Worker was placed behind a cookie-protected test proxy.
+The 1.1.0 release changes passed TypeScript checking, 29 Vitest tests, and seven Chromium workflows against the development server, local production Worker, and exported desktop frontend. The npm registry audit reported zero advisories after pinning the patched transitive `fflate` version. Both GitHub Actions workflows passed actionlint. All nine generated recipes passed Docker Compose configuration validation. The Worker passed a Wrangler deployment dry run and the Sites packager produced a candidate archive. The browser suite also passed when the local Worker was placed behind a cookie-protected test proxy. [fflate advisory](https://github.com/advisories/GHSA-px8p-9vwx-vf98)
 
 The unsigned Linux x64 Debian and AppImage release packages both launched with networking disabled. The extracted Debian package also passed native planner navigation, locale persistence across quit and relaunch, and a JSON backup export and restore through the native file dialogs. Both Linux packages carry the bundled GPU data notice. Their SHA-256 manifest passed a signing and verification exercise with a temporary key.
 

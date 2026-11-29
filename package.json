@@ -50,6 +50,7 @@
     "yaml": "^2.9.0"
   },
   "overrides": {
+    "fflate": "0.7.5",
     "postcss": "^8.5.27"
   },
   "type": "module"
