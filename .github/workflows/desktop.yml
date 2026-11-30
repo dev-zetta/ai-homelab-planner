@@ -120,18 +120,34 @@ jobs:
             throw "Expected one installer with a valid Authenticode signature."
           }
 
-      - name: Build, sign, and notarize macOS packages
+      - name: Build and sign the macOS app and disk image
         if: inputs.release_candidate && runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
+
+      - name: Notarize and staple the signed macOS disk image
+        if: inputs.release_candidate && runner.os == 'macOS'
+        timeout-minutes: 25
+        env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
-          hdiutil verify src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          set -euo pipefail
+          images=(src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" = 1
+          image="${images[0]}"
+          test -f "$image"
+          codesign --verify --strict "$image"
+          result="$RUNNER_TEMP/notary-result.json"
+          xcrun notarytool submit "$image" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" --wait --output-format json > "$result"
+          jq '{id, status}' "$result"
+          jq -e '.status == "Accepted"' "$result" > /dev/null
+          xcrun stapler staple "$image"
 
       - name: Build Linux installers
         if: inputs.release_candidate && runner.os == 'Linux'
@@ -172,10 +188,19 @@ jobs:
         timeout-minutes: 5
         run: |
           set -euo pipefail
+          images=(src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" = 1
+          image="${images[0]}"
+          test -f "$image"
+          hdiutil verify "$image"
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            codesign --verify --strict "$image"
+            xcrun stapler validate "$image"
+          fi
           workspace=$(mktemp -d)
           mountpoint="$workspace/mounted"
           mkdir "$mountpoint"
-          hdiutil attach src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg -readonly -nobrowse -mountpoint "$mountpoint"
+          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mountpoint"
           trap 'hdiutil detach "$mountpoint"; rm -rf "$workspace"' EXIT
           installed="$workspace/AI Homelab Toolkit.app"
           ditto "$mountpoint/AI Homelab Toolkit.app" "$installed"
@@ -185,7 +210,6 @@ jobs:
           cmp public/licenses/rightnow-gpu-database.txt "$installed/Contents/Resources/licenses/rightnow-gpu-database.txt"
           if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
             codesign --verify --deep --strict "$installed"
-            xcrun stapler validate "$installed"
           fi
           swift scripts/smoke-macos-desktop.swift "$installed"
 

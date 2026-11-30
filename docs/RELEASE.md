@@ -15,7 +15,7 @@ npm run build
 npm run test:browser:worker
 npm run desktop:web:build
 npm run test:browser:desktop
-cargo check --locked --manifest-path src-tauri/Cargo.toml
+npm run desktop:check
 ```
 
 Record the results and keep the built Worker and static frontend with the candidate SHA. The third-party GPU data notice is available at `/licenses/rightnow-gpu-database.txt` and ships as a desktop installer resource.
@@ -67,7 +67,7 @@ Configure the appropriate GitHub Actions secrets before requesting a signed cand
 | Developer ID and Apple notarization | `APPLE_CERTIFICATE` (base64 PKCS#12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (app-specific), and `APPLE_TEAM_ID` |
 | Release checksum signature | `RELEASE_GPG_KEY` (armored secret signing subkey with its public primary key) and `RELEASE_GPG_PASSPHRASE` |
 
-After Apple Developer Program enrollment is active, the Account Holder can issue the Developer ID Application certificate for the app inside the DMG. Export that certificate with its private key from the originating keychain to the password-protected PKCS#12 used by CI. [Apple enrollment](https://developer.apple.com/programs/enroll/) · [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)
+After Apple Developer Program enrollment is active, the Account Holder can issue the Developer ID Application certificate. Export that certificate with its private key from the originating keychain to the password-protected PKCS#12 used by CI. The workflow signs the app and DMG, submits the DMG to Apple, and validates the stapled ticket on the file destined for GitHub Releases. [Apple enrollment](https://developer.apple.com/programs/enroll/) · [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) · [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 
 The checksum signing key has primary fingerprint `451C CE18 F782 F690 E3CF D169 ECC4 26B5 36DE 1BA7`. Before signing, the workflow checks that each platform contributed its expected versioned installers. It selects the signing subkey through the checked-in public key. Verify the key against the independently published fingerprint, then run `gpg --verify SHA256SUMS.asc SHA256SUMS` and `sha256sum --check SHA256SUMS` from the download directory. [Release signing public key](../public/keys/ai-homelab-toolkit-release.asc)
 

@@ -125,7 +125,7 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 
 ## CI packaging
 
-`.github/workflows/ci.yml` runs on pull requests and `main`. With Node 22 and stable Rust it runs unit/component tests, TypeScript checking, and Playwright browser smoke tests against the development server, built Worker, and desktop static export. It also runs `cargo check --locked` on Ubuntu 22.04.
+`.github/workflows/ci.yml` runs on pull requests and `main`. It uses Node 22 for unit/component tests, TypeScript checking, and Playwright browser smoke tests against the development server, built Worker, and desktop static export. The locked Tauri shell check uses Rust 1.88.0 on Ubuntu 22.04.
 
 `.github/workflows/desktop.yml` runs manually or for `v*` tags and builds the following matrix:
 
@@ -140,7 +140,7 @@ Test artifacts are uploaded to the workflow run for 14 days. The signed candidat
 
 On Windows, CI silently installs the NSIS package and launches the installed app at standard user integrity. It checks all eight routes in WebView2 with the optional data feeds blocked, exports a workspace backup, exercises both answers to the native restore confirmation, saves a generated Compose file, and verifies that the restored model and locale survive quit and relaunch. The desktop acceptance checklist also covers startup on a machine with networking disabled.
 
-On macOS, CI mounts each DMG and copies the app onto the matching runner. It checks the copied app's signature and notarization ticket for signed candidates, then uses Launch Services to verify that the installed app opens a visible window, quits, and opens a window on relaunch. The desktop acceptance checklist covers the content and behavior inside that window.
+On macOS, CI verifies and mounts each DMG and copies the app onto the matching runner. For signed candidates it verifies the DMG signature and stapled notarization ticket before mounting, then verifies the copied app's code signature. Launch Services checks that the installed app opens a visible window, quits, and opens a window on relaunch. The desktop acceptance checklist covers the content and behavior inside that window.
 
 ## Signing and distribution
 
@@ -149,7 +149,7 @@ Default workflow artifacts and local builds are intended for testing. The signed
 The candidate pipeline uses platform-specific signing:
 
 - Windows uses Authenticode and verifies the installer signature.
-- macOS uses Developer ID signing and checks the app's notarization ticket before distributing it in a DMG.
+- macOS signs the app and DMG with Developer ID, then notarizes and staples the distributed DMG. [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 - Linux uses the signed release checksum manifest for direct-download Debian and AppImage packages.
 
 Configure signing credentials through GitHub Actions secrets. The desktop acceptance checklist applies to the exact files attached to the draft.
