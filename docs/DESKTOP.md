@@ -138,6 +138,8 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 
 Test artifacts are uploaded to the workflow run for 14 days. The signed candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
 
+On Linux, CI installs the Debian package, extracts the AppImage, and checks the exact GPU data notice in both. Each package must render the dashboard as a standard user on a virtual display in a loopback-only network namespace. [AppImage extraction mode](https://docs.appimage.org/user-guide/troubleshooting/fuse.html#extract-and-run-type-2-appimages)
+
 On Windows, CI silently installs the NSIS package and launches the installed app at standard user integrity. It checks all eight routes in WebView2 with the optional data feeds blocked, exports a workspace backup, exercises both answers to the native restore confirmation, saves a generated Compose file, and verifies that the restored model and locale survive quit and relaunch. The desktop acceptance checklist also covers startup on a machine with networking disabled.
 
 On macOS, CI verifies and mounts each DMG and copies the app onto the matching runner. For signed candidates it verifies the DMG signature and stapled notarization ticket before mounting, then verifies the copied app's code signature. Launch Services checks that the installed app opens a visible window, quits, and opens a window on relaunch. The desktop acceptance checklist covers the content and behavior inside that window.

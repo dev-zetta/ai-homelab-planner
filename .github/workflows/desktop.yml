@@ -153,6 +153,28 @@ jobs:
         if: inputs.release_candidate && runner.os == 'Linux'
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
 
+      - name: Verify Linux installers offline
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          bundles="$PWD/src-tauri/target/${{ matrix.target }}/release/bundle"
+          packages=("$bundles"/deb/*.deb)
+          images=("$bundles"/appimage/*.AppImage)
+          test "${#packages[@]}" = 1
+          test -f "${packages[0]}"
+          test "${#images[@]}" = 1
+          test -x "${images[0]}"
+          sudo apt-get install -y dbus ffmpeg fonts-dejavu-core iproute2 libegl-mesa0 libgl1-mesa-dri \
+            tesseract-ocr x11-utils xauth xvfb "${packages[0]}"
+          sudo unshare --net -- bash -euc '
+            ip link set lo up
+            user=$1
+            shift
+            exec runuser -u "$user" -- dbus-run-session -- xvfb-run -a \
+              --server-args="-screen 0 1600x1100x24 -nolisten tcp" "$@"
+          ' bash "$(id -un)" bash scripts/smoke-linux-desktop.sh "${images[0]}" public/licenses/rightnow-gpu-database.txt
+
       - name: Verify Windows installation
         if: runner.os == 'Windows'
         timeout-minutes: 5
