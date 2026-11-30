@@ -24,6 +24,11 @@ if ! (cd "$workspace" && "$image" --appimage-extract) > "$workspace/appimage-ext
   exit 1
 fi
 cmp "$expected_notice" "$workspace/squashfs-root/$notice"
+for package in libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libgtk-3-0; do
+  vendor_notice="usr/share/doc/$package/copyright"
+  cmp "/$vendor_notice" "$workspace/squashfs-root/$vendor_notice"
+done
+diff --brief --recursive /usr/share/common-licenses "$workspace/squashfs-root/usr/share/common-licenses"
 
 check_dashboard() (
   local label=$1 application=$2 profile="$workspace/$1"

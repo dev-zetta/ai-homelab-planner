@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+# linuxdeploy may look up the /lib path reported by the loader on merged-/usr systems.
+if [[ $# == 2 && $1 == -S && $2 == /lib/* && $2 -ef /usr$2 ]]; then
+  if owner=$(/usr/bin/dpkg-query "$@" 2>/dev/null); then
+    printf '%s\n' "$owner"
+    exit 0
+  fi
+  exec /usr/bin/dpkg-query -S "/usr$2"
+fi
+
+exec /usr/bin/dpkg-query "$@"
