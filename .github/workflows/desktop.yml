@@ -249,6 +249,14 @@ jobs:
       - name: Verify and collect the installer matrix
         run: node scripts/stage-desktop-artifacts.mjs --collect
 
+      - name: Record the desktop release revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          jq -ce --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '
+            select($tag == ("v" + .version)) | {version, tag: $tag, sourceSha: $sha}
+          ' package.json > desktop-artifacts/release.json
+
       - name: Generate and sign checksums
         env:
           RELEASE_GPG_KEY: ${{ secrets.RELEASE_GPG_KEY }}
@@ -264,12 +272,20 @@ jobs:
           gpg --batch --import "$public_key"
           printf '%s' "$RELEASE_GPG_KEY" | gpg --batch --import
           cd desktop-artifacts
+          cp "$public_key" .
           find . -maxdepth 1 -type f -print0 | sort -z | xargs -0 sha256sum > ../SHA256SUMS
           mv ../SHA256SUMS .
           printf '%s\n' "$RELEASE_GPG_PASSPHRASE" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$fingerprint" --armor --detach-sign SHA256SUMS
           gpg --verify SHA256SUMS.asc SHA256SUMS
-          sha256sum --check SHA256SUMS
-          cp "$public_key" .
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Save the signed distribution files
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-desktop-${{ github.sha }}-${{ github.run_attempt }}
+          path: desktop-artifacts/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Create the draft release
         env:
@@ -282,3 +298,16 @@ jobs:
             exit 1
           fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes desktop-artifacts/*
+
+      - name: Verify files downloaded from the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          download=$(mktemp -d)
+          trap 'rm -rf "$download"' EXIT
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName |
+            jq -e --arg tag "$GITHUB_REF_NAME" '.isDraft and .tagName == $tag' > /dev/null
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*' --dir "$download"
+          diff --recursive --brief --no-dereference desktop-artifacts "$download"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
