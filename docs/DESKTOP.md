@@ -136,7 +136,7 @@ Tauri webview storage and normal browser storage are intentionally independent. 
 | macOS Apple Silicon | app bundle and DMG |
 | macOS Intel | app bundle and DMG |
 
-Test artifacts are uploaded to the workflow run for 14 days. The signed candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
+Test artifacts are uploaded to the workflow run for 14 days. The release candidate workflow attaches versioned installers and a signed checksum manifest to a draft GitHub release. The application has no updater.
 
 On Linux, CI installs the Debian package, extracts the AppImage, and checks the exact GPU data notice in both. On Ubuntu, the build resolves package ownership through merged `/usr` paths so the AppImage tool can copy notices for the bundled libraries. The AppImage also includes Ubuntu’s shared license texts referenced by those notices. CI compares the WebKitGTK, JavaScriptCoreGTK, and GTK notices and the shared license texts with the build environment’s copies. Each package must render the dashboard as a standard user on a virtual display in a loopback-only network namespace. [AppImage extraction mode](https://docs.appimage.org/user-guide/troubleshooting/fuse.html#extract-and-run-type-2-appimages)
 
@@ -146,15 +146,14 @@ On macOS, CI verifies and mounts each DMG and copies the app onto the matching r
 
 ## Signing and distribution
 
-Default workflow artifacts and local builds are intended for testing. The signed candidate requires the secrets and platform checks in the [release runbook](RELEASE.md#desktop-distribution).
+Default workflow artifacts and local builds are intended for testing. Release drafts require a signed checksum manifest. Windows Authenticode and macOS Developer ID and notarization are enabled by default and can be disabled per platform when requesting a draft. See the [release runbook](RELEASE.md#desktop-distribution).
 
-The candidate pipeline uses platform-specific signing:
+When enabled, Windows and macOS use the platform's signing process.
 
 - Windows uses Authenticode and verifies the installer signature.
 - macOS signs the app and DMG with Developer ID, then notarizes and staples the distributed DMG. [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
-- Linux uses the signed release checksum manifest for direct-download Debian and AppImage packages.
 
-Configure signing credentials through GitHub Actions secrets. The desktop acceptance checklist applies to the exact files attached to the draft.
+Configure signing credentials through GitHub Actions secrets. The signed checksum manifest covers downloads for all three platforms. The desktop acceptance checklist applies to the exact files attached to the draft.
 
 ## Desktop acceptance checklist
 

@@ -2,7 +2,7 @@
 
 ## Prepare the candidate
 
-Record the Git repository, candidate SHA, version tag, release destination, and previous hosted deployment and source SHA. Use the exact candidate for all checks. A deployment from a different SHA is evidence for rollback only after its version and behavior are confirmed.
+Record the Git repository, candidate SHA, version tag, and release destination. For a hosted web release, also record the previous deployment and its source SHA. Use the exact candidate for all release checks.
 
 Run these checks in order with Node.js 22.12 or a newer supported LTS release. When building in one checkout, Vinext and Next.js both write generated route types under `.next`.
 
@@ -21,6 +21,8 @@ npm run desktop:check
 Record the results and keep the built Worker and static frontend with the candidate SHA. The third-party GPU data notice is available at `/licenses/rightnow-gpu-database.txt` and ships as a desktop installer resource.
 
 ## Hosted web release
+
+Follow this section when updating the hosted browser edition. The desktop app can ship independently through GitHub Releases.
 
 1. Choose the maintainer-authorized staging Worker or restricted Sites destination. For a new Cloudflare staging Worker, deploy the 1.0.0 baseline on the separate Worker with `workers_dev` and `preview_urls` disabled. Set up Cloudflare Access on the staging hostname before making it reachable. In a signed-out browser, confirm the hostname requires authorization before testing either application version. [Cloudflare version URL settings](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/#enable-or-disable-version-urls)
 2. Download the successful candidate CI run's `staging-worker-<sha>` artifact. Check `source-sha.txt` and run `sha256sum --check SHA256SUMS` before extracting the archive. Upload the candidate with `wrangler versions upload --config dist/server/staging.wrangler.json` from the extracted artifact, record the version ID, and deploy that version on the protected staging Worker. For Sites, save the exact candidate SHA and archive to the selected project, then deploy using the staging project's audience.
@@ -57,9 +59,11 @@ On November 29, 2026, both Intel recipes returned a completed chat response on a
 
 ## Desktop distribution
 
-The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. Windows runs the installer on its hosted runner, and both macOS runners mount the DMG and copy the app on the matching architecture. The checks compare the installed GPU data notice with the repository copy. To create the signed draft, run the workflow from the tag that matches the application version with `release_candidate` selected. The draft receives versioned installers, a `release.json` file with the version, tag, and source SHA, the public signing key, `SHA256SUMS`, and its detached signature. CI downloads the draft assets and compares them byte for byte with the approved build files, then checks that the source tag still points to the build commit.
+The desktop workflow targets Linux x64 Debian and AppImage, Windows x64 NSIS, and macOS Intel and Apple Silicon DMGs. Its default runs build unsigned test artifacts. Windows runs the installer on its hosted runner, and both macOS runners mount the DMG and copy the app on the matching architecture. The checks compare the installed GPU data notice with the repository copy. To create a draft, run the workflow from the tag that matches the application version with `release_candidate` selected. Windows and macOS platform signing are enabled by default for release drafts. Clear `sign_windows` or `sign_macos` for an approved unsigned release and disclose that status in the release notes. The native installation checks run in either case.
 
-Configure the appropriate GitHub Actions secrets before requesting a signed candidate:
+The draft receives versioned installers, a `release.json` file with the version, tag, and source SHA, the public signing key, `SHA256SUMS`, and its detached signature. CI downloads the draft assets and compares them byte for byte with the build files, then checks that the source tag still points to the build commit.
+
+Configure the GitHub Actions secrets for each enabled platform signature. The release checksum signature is required for every draft.
 
 | Target | Secrets |
 | --- | --- |
@@ -69,7 +73,7 @@ Configure the appropriate GitHub Actions secrets before requesting a signed cand
 
 After Apple Developer Program enrollment is active, the Account Holder can issue the Developer ID Application certificate. Export that certificate with its private key from the originating keychain to the password-protected PKCS#12 used by CI. The workflow signs the app and DMG, submits the DMG to Apple, and validates the stapled ticket on the file destined for GitHub Releases. [Apple enrollment](https://developer.apple.com/programs/enroll/) · [Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/) · [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
 
-The checksum signing key has primary fingerprint `451C CE18 F782 F690 E3CF D169 ECC4 26B5 36DE 1BA7`. Before signing, the workflow checks that each platform contributed its expected versioned installers. It selects the signing subkey through the checked-in public key and includes the release metadata and public key in the signed checksum manifest. Verify the key against the independently published fingerprint, then run `gpg --verify SHA256SUMS.asc SHA256SUMS` and `sha256sum --check --strict SHA256SUMS` from the download directory. Compare the source SHA in `release.json` with the verified Worker’s release marker and the candidate commit. [Release signing public key](../public/keys/ai-homelab-toolkit-release.asc)
+The checksum signing key has primary fingerprint `451C CE18 F782 F690 E3CF D169 ECC4 26B5 36DE 1BA7`. Before signing, the workflow checks that each platform contributed its expected versioned installers. It selects the signing subkey through the checked-in public key and includes the release metadata and public key in the signed checksum manifest. Verify the key against the independently published fingerprint, then run `gpg --verify SHA256SUMS.asc SHA256SUMS` and `sha256sum --check --strict SHA256SUMS` from the download directory. Compare the source SHA in `release.json` with the tagged commit. If releasing the hosted web edition from the same commit, also compare it with the verified Worker's release marker. [Release signing public key](../public/keys/ai-homelab-toolkit-release.asc)
 
 Complete the [desktop acceptance checks](DESKTOP.md#desktop-acceptance-checklist) from the signed draft on each platform, including offline startup, native backup and restore, persistence on relaunch, and install behavior. Record which artifacts and operating systems passed. The `signed-desktop-<sha>-<attempt>` artifact preserves the assembled files for 14 days, including when transfer to the draft fails. Use this copy to recover the exact files for that attempt and repeat the draft download and checksum checks before acceptance.
 
@@ -83,4 +87,4 @@ The unsigned Linux x64 Debian and AppImage release packages both launched with n
 
 RustSec reported zero vulnerabilities after updating `cookie` to 0.18.3, `url` to 2.5.9, `rustix` to 1.1.6, and `tokio` to 1.53.3. Maintenance warnings and a GLib 0.18 iterator soundness warning remain in the Tauri desktop dependency graph. The GLib fix starts on the 0.20 series, while the Linux GTK3 stack resolves 0.18. [RustSec audit tool](https://rustsec.org/) · [GLib advisory](https://rustsec.org/advisories/RUSTSEC-2024-0429.html)
 
-Hosted candidate deployment and rollback, seven inference combinations, and the signed desktop matrix still require their target environments. Complete those checks from the tagged candidate before recording public release acceptance.
+The hosted deployment and rollback rehearsal, seven NVIDIA and AMD inference combinations, and platform code signing were pending at this checkpoint. Record their status when publishing the corresponding edition or claiming runtime validation.

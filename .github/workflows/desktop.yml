@@ -4,9 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       release_candidate:
-        description: Sign installers and attach them to a draft release for this version tag
+        description: Attach installers and signed checksums to a draft release for this version tag
         type: boolean
         default: false
+      sign_windows:
+        description: Sign the Windows installer and app when preparing a release draft
+        type: boolean
+        default: true
+      sign_macos:
+        description: Sign and notarize the macOS downloads when preparing a release draft
+        type: boolean
+        default: true
   push:
     tags:
       - "v*"
@@ -77,10 +85,10 @@ jobs:
         if: inputs.release_candidate
         shell: bash
         run: |
-          node -e 'const {version} = require("./package.json"); if (process.env.GITHUB_REF !== "refs/tags/v" + version) throw new Error("Run the signed candidate from the matching version tag.");'
+          node -e 'const {version} = require("./package.json"); if (process.env.GITHUB_REF !== "refs/tags/v" + version) throw new Error("Run the release candidate from the matching version tag.");'
 
       - name: Import Windows signing certificate
-        if: inputs.release_candidate && runner.os == 'Windows'
+        if: inputs.release_candidate && inputs.sign_windows && runner.os == 'Windows'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -106,11 +114,14 @@ jobs:
           }
 
       - name: Build unsigned desktop bundles
-        if: '!inputs.release_candidate'
+        if: >-
+          !inputs.release_candidate ||
+          (runner.os == 'Windows' && !inputs.sign_windows) ||
+          (runner.os == 'macOS' && !inputs.sign_macos)
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --no-sign -- --locked
 
       - name: Build and sign Windows installer
-        if: inputs.release_candidate && runner.os == 'Windows'
+        if: inputs.release_candidate && inputs.sign_windows && runner.os == 'Windows'
         shell: pwsh
         run: |
           npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci --config "$env:TAURI_SIGNING_CONFIG" -- --locked
@@ -121,7 +132,7 @@ jobs:
           }
 
       - name: Build and sign the macOS app and disk image
-        if: inputs.release_candidate && runner.os == 'macOS'
+        if: inputs.release_candidate && inputs.sign_macos && runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -129,7 +140,7 @@ jobs:
         run: npm run desktop:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --ci -- --locked
 
       - name: Notarize and staple the signed macOS disk image
-        if: inputs.release_candidate && runner.os == 'macOS'
+        if: inputs.release_candidate && inputs.sign_macos && runner.os == 'macOS'
         timeout-minutes: 25
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -191,7 +202,7 @@ jobs:
           if ((Get-FileHash $notice).Hash -ne (Get-FileHash public/licenses/rightnow-gpu-database.txt).Hash) {
             throw "The installed GPU data notice does not match the source file."
           }
-          if ('${{ inputs.release_candidate }}' -eq 'true' -and (Get-AuthenticodeSignature $application).Status -ne "Valid") {
+          if ('${{ inputs.release_candidate && inputs.sign_windows }}' -eq 'true' -and (Get-AuthenticodeSignature $application).Status -ne "Valid") {
             throw "The installed application must have a valid Authenticode signature."
           }
           # WebView2 ignores debugging environment settings for elevated host processes.
@@ -215,7 +226,7 @@ jobs:
           image="${images[0]}"
           test -f "$image"
           hdiutil verify "$image"
-          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+          if [[ '${{ inputs.release_candidate && inputs.sign_macos }}' == 'true' ]]; then
             codesign --verify --strict "$image"
             xcrun stapler validate "$image"
           fi
@@ -230,7 +241,7 @@ jobs:
           test -x "$executable"
           test "$(lipo -archs "$executable")" = "$(uname -m)"
           cmp public/licenses/rightnow-gpu-database.txt "$installed/Contents/Resources/licenses/rightnow-gpu-database.txt"
-          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+          if [[ '${{ inputs.release_candidate && inputs.sign_macos }}' == 'true' ]]; then
             codesign --verify --deep --strict "$installed"
           fi
           swift scripts/smoke-macos-desktop.swift "$installed"
