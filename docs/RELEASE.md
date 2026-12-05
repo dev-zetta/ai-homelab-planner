@@ -34,6 +34,18 @@ The linked Sites rollback target is saved version 2, running the 1.0.0 planner f
 
 ## Inference acceptance
 
+Run the v1.1.0 check script from the current checkout. It needs Python 3.8 or later and local Docker Engine with Docker Compose on Linux. For NVIDIA it also needs the NVIDIA driver, `nvidia-smi`, and NVIDIA Container Toolkit. For AMD it needs a ROCm-capable GPU and kernel driver. The script pulls the pinned images and checkpoints and uses `curl` to fetch the checksum-verified GGUF. You can reuse an existing copy of that file with `--gguf /absolute/path/to/model.gguf`.
+
+```bash
+python3 scripts/check-inference.py
+```
+
+The script runs the matching vendor checks sequentially and runs both sets if both vendors are detected. Use `--vendor nvidia` or `--vendor amd` to restrict the run to one installed vendor. The bundled Compose snapshot was generated from the v1.1.0 recipe generator at the recorded release SHA. It uses Qwen3 4B at 4K context and one GPU per check. The script binds to the generated loopback ports and removes each test project's containers and disposable model volumes when the check ends.
+
+Each run prints the path to its `report.json` under `test-results/inference-v1.1.0-*`. It records the detected PCI hardware, image and model identifiers, HTTP status, GPU evidence, and pass or fail for each combination. The same directory holds the requests, responses, and command and container logs. Exit status 1 means at least one check failed or a prerequisite blocked the run. A response without GPU evidence fails the check.
+
+### Manual inference checks
+
 Use a Linux host with the matching GPU and vendor container runtime. Select an actual GPU and a small compatible checkpoint in the planner. For llama.cpp, supply the absolute path to a supported GGUF file. For Ollama, use the exact public registry tag. For vLLM or SGLang, use a public pinned checkpoint such as Qwen3 4B when its weight and runtime requirements fit the host.
 
 Save the generated Compose file in a fresh test directory as `compose.yaml`, leave the host binding at loopback, and use a fresh Compose project name. Check the configuration, start the service, and use the generated model-pull command for Ollama when needed:

@@ -1,0 +1,330 @@
+{
+  "tag": "v1.1.0",
+  "sourceSha": "9ed9439332bd43159b24f2e46bce351d1790854b",
+  "gguf": {
+    "name": "qwen3-4b-instruct-2507-q4_k_m.gguf",
+    "sha256": "85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9"
+  },
+  "checks": {
+    "NVIDIA": {
+      "llama-cpp": {
+        "endpoint": "http://127.0.0.1:8080",
+        "modelReference": "/v1.1.0-checked-model.gguf",
+        "compose": {
+          "services": {
+            "llama-cpp": {
+              "image": "ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:c4077ed0aa6ac77c36651245188580cd39e28a6389c538431c8bcb4008871396",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:8080:8080"
+              ],
+              "volumes": [
+                "/v1.1.0-checked-model.gguf:/models/model.gguf:ro"
+              ],
+              "command": [
+                "--model",
+                "/models/model.gguf",
+                "--ctx-size",
+                "4000",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "8080",
+                "--n-gpu-layers",
+                "999",
+                "--split-mode",
+                "layer"
+              ],
+              "deploy": {
+                "resources": {
+                  "reservations": {
+                    "devices": [
+                      {
+                        "driver": "nvidia",
+                        "count": 1,
+                        "capabilities": [
+                          "gpu"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "modelReference": "qwen3:4b-instruct-2507-q4_K_M",
+        "compose": {
+          "services": {
+            "ollama": {
+              "image": "ollama/ollama:0.30.0@sha256:a5f42ba1af98f623a341f9f13140abce6b8ad2eacdc618338771aceb81b08668",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:11434:11434"
+              ],
+              "volumes": [
+                "ai-homelab-ollama-data:/root/.ollama"
+              ],
+              "environment": {
+                "OLLAMA_HOST": "0.0.0.0:11434",
+                "OLLAMA_CONTEXT_LENGTH": "4000"
+              },
+              "deploy": {
+                "resources": {
+                  "reservations": {
+                    "devices": [
+                      {
+                        "driver": "nvidia",
+                        "count": 1,
+                        "capabilities": [
+                          "gpu"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "volumes": {
+            "ai-homelab-ollama-data": null
+          }
+        }
+      },
+      "vllm": {
+        "endpoint": "http://127.0.0.1:8000",
+        "modelReference": "Qwen/Qwen3-4B-Instruct-2507",
+        "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+        "compose": {
+          "services": {
+            "vllm": {
+              "image": "vllm/vllm-openai:v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:8000:8000"
+              ],
+              "shm_size": "8gb",
+              "volumes": [
+                "ai-homelab-hf-cache:/root/.cache/huggingface"
+              ],
+              "command": [
+                "--model",
+                "Qwen/Qwen3-4B-Instruct-2507",
+                "--revision",
+                "cdbee75f17c01a7cc42f958dc650907174af0554",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "8000",
+                "--max-model-len",
+                "4000",
+                "--tensor-parallel-size",
+                "1"
+              ],
+              "deploy": {
+                "resources": {
+                  "reservations": {
+                    "devices": [
+                      {
+                        "driver": "nvidia",
+                        "count": 1,
+                        "capabilities": [
+                          "gpu"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "volumes": {
+            "ai-homelab-hf-cache": null
+          }
+        }
+      },
+      "sglang": {
+        "endpoint": "http://127.0.0.1:30000",
+        "modelReference": "Qwen/Qwen3-4B-Instruct-2507",
+        "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+        "compose": {
+          "services": {
+            "sglang": {
+              "image": "lmsysorg/sglang:latest-runtime@sha256:3ce6da3e5ea0fee2dac6a23b528cb294fedd31ca74a55a4511f709c5e01e8652",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:30000:30000"
+              ],
+              "shm_size": "8gb",
+              "volumes": [
+                "ai-homelab-hf-cache:/root/.cache/huggingface"
+              ],
+              "command": [
+                "python3",
+                "-m",
+                "sglang.launch_server",
+                "--model-path",
+                "Qwen/Qwen3-4B-Instruct-2507",
+                "--revision",
+                "cdbee75f17c01a7cc42f958dc650907174af0554",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "30000",
+                "--context-length",
+                "4000",
+                "--tp-size",
+                "1"
+              ],
+              "deploy": {
+                "resources": {
+                  "reservations": {
+                    "devices": [
+                      {
+                        "driver": "nvidia",
+                        "count": 1,
+                        "capabilities": [
+                          "gpu"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "volumes": {
+            "ai-homelab-hf-cache": null
+          }
+        }
+      }
+    },
+    "AMD": {
+      "llama-cpp": {
+        "endpoint": "http://127.0.0.1:8080",
+        "modelReference": "/v1.1.0-checked-model.gguf",
+        "compose": {
+          "services": {
+            "llama-cpp": {
+              "image": "ghcr.io/ggml-org/llama.cpp:server-rocm@sha256:64760465a2e7f33cffb8837094eca6c70424f4f0c96a61f74392344a2966e55c",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:8080:8080"
+              ],
+              "volumes": [
+                "/v1.1.0-checked-model.gguf:/models/model.gguf:ro"
+              ],
+              "environment": {
+                "HIP_VISIBLE_DEVICES": "0"
+              },
+              "command": [
+                "--model",
+                "/models/model.gguf",
+                "--ctx-size",
+                "4000",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "8080",
+                "--n-gpu-layers",
+                "999",
+                "--split-mode",
+                "layer"
+              ],
+              "devices": [
+                "/dev/kfd:/dev/kfd",
+                "/dev/dri:/dev/dri"
+              ],
+              "group_add": [
+                "video"
+              ]
+            }
+          }
+        }
+      },
+      "ollama": {
+        "endpoint": "http://127.0.0.1:11434",
+        "modelReference": "qwen3:4b-instruct-2507-q4_K_M",
+        "compose": {
+          "services": {
+            "ollama": {
+              "image": "ollama/ollama:0.30.0-rocm@sha256:a5fdf6615b746cb6d28dd65427d28a464c651220a00ca33b2141757dcc98aa33",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:11434:11434"
+              ],
+              "volumes": [
+                "ai-homelab-ollama-data:/root/.ollama"
+              ],
+              "environment": {
+                "HIP_VISIBLE_DEVICES": "0",
+                "OLLAMA_HOST": "0.0.0.0:11434",
+                "OLLAMA_CONTEXT_LENGTH": "4000"
+              },
+              "devices": [
+                "/dev/kfd:/dev/kfd",
+                "/dev/dri:/dev/dri"
+              ],
+              "group_add": [
+                "video"
+              ]
+            }
+          },
+          "volumes": {
+            "ai-homelab-ollama-data": null
+          }
+        }
+      },
+      "vllm": {
+        "endpoint": "http://127.0.0.1:8000",
+        "modelReference": "Qwen/Qwen3-4B-Instruct-2507",
+        "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+        "compose": {
+          "services": {
+            "vllm": {
+              "image": "vllm/vllm-openai-rocm:v0.33.0@sha256:4fcd39b758b660c4e9c345c021e2ea8f0ccdb31e3c32507d676cc3005ae83fba",
+              "restart": "unless-stopped",
+              "ports": [
+                "127.0.0.1:8000:8000"
+              ],
+              "shm_size": "8gb",
+              "volumes": [
+                "ai-homelab-hf-cache:/root/.cache/huggingface"
+              ],
+              "environment": {
+                "HIP_VISIBLE_DEVICES": "0"
+              },
+              "command": [
+                "--model",
+                "Qwen/Qwen3-4B-Instruct-2507",
+                "--revision",
+                "cdbee75f17c01a7cc42f958dc650907174af0554",
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "8000",
+                "--max-model-len",
+                "4000",
+                "--tensor-parallel-size",
+                "1"
+              ],
+              "devices": [
+                "/dev/kfd:/dev/kfd",
+                "/dev/dri:/dev/dri"
+              ],
+              "group_add": [
+                "video"
+              ]
+            }
+          },
+          "volumes": {
+            "ai-homelab-hf-cache": null
+          }
+        }
+      }
+    }
+  }
+}
