@@ -17,6 +17,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -27,6 +28,21 @@ PROMPT = "What is 2 plus 2? Reply with one number."
 
 def save_json(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def bundle_results(output):
+    archive = output.parent / f"{output.name}.zip"
+    temporary = tempfile.NamedTemporaryFile(dir=output.parent, prefix=f".{output.name}-", delete=False)
+    temporary_path = Path(temporary.name)
+    try:
+        with temporary, ZipFile(temporary, "w", compression=ZIP_DEFLATED) as bundle:
+            for path in sorted(output.rglob("*")):
+                if path.suffix in {".json", ".log"} and not path.is_symlink() and path.is_file():
+                    bundle.write(path, path.relative_to(output).as_posix())
+        temporary_path.replace(archive)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+    return archive
 
 
 def command(args, log, timeout=30, *, merge_stderr=False):
@@ -326,9 +342,17 @@ def main():
     finally:
         report["finishedAt"] = datetime.now(timezone.utc).isoformat()
         save_json(report_file, report)
-        if args.gguf is None:
-            (output / snapshot["gguf"]["name"]).unlink(missing_ok=True)
         print(f"{report['status']} – {report_file}", flush=True)
+        try:
+            archive = bundle_results(output)
+        except (OSError, RuntimeError) as error:
+            print(f"Could not bundle results: {error}", file=sys.stderr)
+            exit_code = exit_code or 1
+        else:
+            print(f"Results archive – {archive}", flush=True)
+        finally:
+            if args.gguf is None:
+                (output / snapshot["gguf"]["name"]).unlink(missing_ok=True)
     return exit_code
 
 
